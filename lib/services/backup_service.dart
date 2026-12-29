@@ -67,11 +67,20 @@ class BackupExportResult {
 class BackupService {
   const BackupService({
     this.cryptoService = const BackupCryptoService(),
+    this.maxCompressedBytes = maxCompressedZipBytes,
+    this.maxUncompressedBytes = maxUncompressedTotalBytes,
+    this.maxEntries = maxArchiveEntries,
   });
 
   final BackupCryptoService cryptoService;
+  final int maxCompressedBytes;
+  final int maxUncompressedBytes;
+  final int maxEntries;
 
   static const int backupFormatVersion = 1;
+  static const int maxCompressedZipBytes = 100 * 1024 * 1024;
+  static const int maxUncompressedTotalBytes = 250 * 1024 * 1024;
+  static const int maxArchiveEntries = 5000;
   static const String _appId = 'flinkrechnung';
   static const Set<String> _acceptedAppIds = {'flinkrechnung', 'rechnung_leicht'};
   static const String _manifestEntryName = 'manifest.json';
@@ -252,6 +261,8 @@ class BackupService {
     final dir = targetDirectory ?? await _defaultBackupsDirectory();
     if (!await dir.exists()) {
       await dir.create(recursive: true);
+    } else if (targetDirectory == null) {
+      await _cleanupStaleExportsInDirectory(dir);
     }
 
     final file = File(
@@ -420,6 +431,8 @@ class BackupService {
     final dir = targetDirectory ?? await _defaultBackupsDirectory();
     if (!await dir.exists()) {
       await dir.create(recursive: true);
+    } else if (targetDirectory == null) {
+      await _cleanupStaleExportsInDirectory(dir);
     }
     final now = createdAt ?? DateTime.now();
     final outFile = File(p.join(dir.path, buildPdfsZipFileName(now)));
@@ -427,11 +440,48 @@ class BackupService {
     return outFile;
   }
 
+  /// Removes legacy backups left in `<ApplicationDocuments>/backups` by older versions.
+  Future<void> cleanupLegacyBackupsDirectory({
+    Directory? documentsDirectory,
+  }) async {
+    try {
+      final docs = documentsDirectory ?? await getApplicationDocumentsDirectory();
+      final legacyDir = Directory(p.join(docs.path, 'backups'));
+      if (await legacyDir.exists()) {
+        await legacyDir.delete(recursive: true);
+      }
+    } catch (_) {
+      // Ignore cleanup errors so backup UI/startup is never interrupted.
+    }
+  }
+
+  /// Mitigates spreadsheet formula injection in exported CSV text cells.
+  static String sanitizeCsvCell(String value) {
+    if (value.isEmpty) return value;
+    final first = value[0];
+    final trimmedLeft = value.trimLeft();
+    final startsWithFormula = trimmedLeft.isNotEmpty &&
+        (trimmedLeft[0] == '=' ||
+            trimmedLeft[0] == '+' ||
+            trimmedLeft[0] == '-' ||
+            trimmedLeft[0] == '@');
+    if (first == '\t' || first == '\r' || startsWithFormula) {
+      return "'$value";
+    }
+    return value;
+  }
+
   ({
     Archive archive,
     Map<String, Object?> payload,
     BackupPreview preview,
   }) _decodeAndVerifyArchive(Uint8List zipBytes) {
+    if (zipBytes.length > maxCompressedBytes) {
+      throw BackupValidationException(
+        'Das Backup-Archiv überschreitet das zulässige Größenlimit.',
+      );
+    }
+
     late final Archive archive;
     try {
       archive = ZipDecoder().decodeBytes(zipBytes);
@@ -439,6 +489,22 @@ class BackupService {
       throw BackupValidationException(
         'Die ausgewählte Datei ist kein gültiges ZIP-Archiv.',
       );
+    }
+
+    if (archive.length > maxEntries) {
+      throw BackupValidationException(
+        'Das Backup-Archiv überschreitet das zulässige Größenlimit.',
+      );
+    }
+
+    var totalUncompressed = 0;
+    for (final entry in archive) {
+      totalUncompressed += entry.size;
+      if (totalUncompressed > maxUncompressedBytes) {
+        throw BackupValidationException(
+          'Das Backup-Archiv überschreitet das zulässige Größenlimit.',
+        );
+      }
     }
 
     final manifestFile = archive.findFile(_manifestEntryName);
@@ -528,11 +594,11 @@ class BackupService {
       ],
       for (final inv in invoices)
         [
-          inv.invoiceNumber ?? 'Entwurf',
+          sanitizeCsvCell(inv.invoiceNumber ?? 'Entwurf'),
           inv.documentType.labelDe,
-          inv.referenceInvoiceNumber ?? '',
+          sanitizeCsvCell(inv.referenceInvoiceNumber ?? ''),
           inv.status.labelDe,
-          inv.clientNameSnapshot,
+          sanitizeCsvCell(inv.clientNameSnapshot),
           MoneyFormatter.formatDateDe(inv.issueDate),
           MoneyFormatter.formatDateDe(inv.dueDate),
           MoneyFormatter.formatEuroCents(inv.totals.netTotalCents),
@@ -555,9 +621,21 @@ class BackupService {
     return '${stem}_$i$ext';
   }
 
+  Future<void> _cleanupStaleExportsInDirectory(Directory dir) async {
+    try {
+      await for (final entity in dir.list()) {
+        if (entity is File && entity.path.toLowerCase().endsWith('.zip')) {
+          await entity.delete();
+        }
+      }
+    } catch (_) {
+      // Ignore cleanup errors for transient export files.
+    }
+  }
+
   Future<Directory> _defaultBackupsDirectory() async {
-    final docs = await getApplicationDocumentsDirectory();
-    return Directory(p.join(docs.path, 'backups'));
+    final temp = await getTemporaryDirectory();
+    return Directory(p.join(temp.path, 'flinkrechnung_exports'));
   }
 
   Future<Directory> _defaultInvoicesDirectory() async {

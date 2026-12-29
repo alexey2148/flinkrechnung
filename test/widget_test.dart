@@ -7,6 +7,7 @@ import 'package:flinkrechnung/core/ios_theme.dart';
 import 'package:flinkrechnung/data/database/app_database.dart';
 import 'package:flinkrechnung/data/models/service_template.dart';
 import 'package:flinkrechnung/features/backup/backup_and_security_screen.dart';
+import 'package:flinkrechnung/features/invoices/csv_import_screen.dart';
 import 'package:flinkrechnung/features/invoices/invoice_editor_screen.dart';
 import 'package:flinkrechnung/features/profile/company_profile_screen.dart';
 import 'package:flinkrechnung/main.dart';
@@ -346,8 +347,193 @@ void main() {
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.byType(IosHeroGradientCard), findsOneWidget);
 
+    final tabSemantics = tester.getSemantics(
+      find.descendant(
+        of: find.byType(LiquidGlassTabBar),
+        matching: find.text('Rechnungen'),
+      ),
+    );
+    expect(tabSemantics.label, contains('Rechnungen'));
+    expect(tabSemantics.flagsCollection.isButton, isTrue);
+    expect(tabSemantics.flagsCollection.isSelected, isNotNull);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() => db.close());
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('Hintergrund-Re-Lock und Privacy-Overlay schützen geöffnete App',
+      (WidgetTester tester) async {
+    late AppDatabase db;
+    late AppDependencies deps;
+    final fakeAuth = _FakeAppLockService(resultOnAuthenticate: true);
+
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: fakeAuth,
+      );
+      await deps.settingsRepository.setBiometricLockEnabled(true);
+    });
+
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Offene Rechnungen'), findsOneWidget);
+
+    // App-Switcher (inactive) zeigt Privacy-Overlay und versteckt Inhalte.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('Offene Rechnungen'), findsNothing);
+    expect(find.text('FlinkRechnung'), findsOneWidget);
+
+    // Hintergrund (inactive -> hidden -> paused) -> Rückkehr (hidden -> inactive -> resumed).
+    fakeAuth.resultOnAuthenticate = false;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('FlinkRechnung ist geschützt'), findsOneWidget);
+    expect(find.text('Offene Rechnungen'), findsNothing);
+
+    // Erfolgreiches Entsperren stellt die Ansicht wieder her.
+    fakeAuth.resultOnAuthenticate = true;
+    await tester.tap(find.text('Entsperren'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Offene Rechnungen'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('Ohne App-Sperre bleibt Inhalt nach Hintergrundwechsel sichtbar',
+      (WidgetTester tester) async {
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: _FakeAppLockService(resultOnAuthenticate: false),
+      );
+    });
+
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Offene Rechnungen'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Offene Rechnungen'), findsOneWidget);
+    expect(find.text('FlinkRechnung ist geschützt'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('Aktivieren der App-Sperre zur Laufzeit greift beim nächsten Hintergrundwechsel',
+      (WidgetTester tester) async {
+    late AppDatabase db;
+    late AppDependencies deps;
+    final fakeAuth = _FakeAppLockService(resultOnAuthenticate: false);
+
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: fakeAuth,
+      );
+    });
+
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Offene Rechnungen'), findsOneWidget);
+
+    await tester.runAsync(() => deps.setBiometricLockEnabled(true));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('FlinkRechnung ist geschützt'), findsOneWidget);
+    expect(find.text('Offene Rechnungen'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('CsvImportScreen zeigt lokalisierte englische Oberfläche',
+      (WidgetTester tester) async {
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        initialLanguage: AppLanguage.en,
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: CsvImportScreen(deps: deps)),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('CSV Batch Import (PDF)'), findsOneWidget);
+    expect(find.text('Choose CSV file'), findsOneWidget);
+    expect(find.text('Load sample'), findsOneWidget);
+
+    await tester.tap(find.text('Load sample'));
+    await tester.pumpAndSettle();
+    expect(find.text('Finalize & generate PDFs immediately'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Generate 2 PDFs now'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Generate 2 PDFs now'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
   });
 }

@@ -126,8 +126,10 @@ class AppStrings {
   String get saveDraftButton => tr('Entwurf speichern', 'Save draft');
   String get finalizeAndPdfButton =>
       tr('Finalisieren & PDF', 'Finalize & PDF');
-  String saveFailed(Object err) =>
-      tr('Speichern fehlgeschlagen: $err', 'Save failed: $err');
+  String get saveFailed => tr(
+        'Speichern fehlgeschlagen. Bitte erneut versuchen.',
+        'Could not save. Please try again.',
+      );
 
   // Line item dialog
   String get addItemTitle => tr('Position hinzufügen', 'Add item');
@@ -180,8 +182,10 @@ class AppStrings {
         'Kein Mail-Konto für Anhänge eingerichtet – Teilen-Menü geöffnet.',
         'No mail account configured for attachments – opened share sheet.',
       );
-  String emailFailed(Object err) =>
-      tr('E-Mail konnte nicht geöffnet werden: $err', 'Could not open email: $err');
+  String get emailFailed => tr(
+        'E-Mail konnte nicht geöffnet werden. Bitte erneut versuchen.',
+        'Could not open email. Please try again.',
+      );
   String get emailOpenedAskMarkSent => tr(
         'E-Mail-App geöffnet. Nach dem Versand als versendet markieren?',
         'Email app opened. Mark as sent after sending?',
@@ -192,8 +196,14 @@ class AppStrings {
         'Rechnung $nr finalisiert & als PDF gespeichert.',
         'Invoice $nr finalized & saved as PDF.',
       );
-  String finalizeFailed(Object err) =>
-      tr('Finalisierung fehlgeschlagen: $err', 'Finalization failed: $err');
+  String get finalizeFailed => tr(
+        'Finalisierung fehlgeschlagen. Bitte erneut versuchen.',
+        'Finalization failed. Please try again.',
+      );
+  String get cancelFailed => tr(
+        'Stornierung fehlgeschlagen. Bitte erneut versuchen.',
+        'Cancellation failed. Please try again.',
+      );
   String shareSubject(String nr) => tr('Rechnung $nr', 'Invoice $nr');
   String shareCreditNoteSubject(String nr) =>
       tr('Gutschrift $nr', 'Credit Note $nr');
@@ -207,8 +217,10 @@ class AppStrings {
       );
   String get invoiceNotFound =>
       tr('Rechnung wurde nicht gefunden.', 'Invoice not found.');
-  String loadError(Object err) =>
-      tr('Fehler beim Laden: $err', 'Error loading: $err');
+  String get loadError => tr(
+        'Rechnung konnte nicht geladen werden.',
+        'Could not load invoice.',
+      );
   String get statusFinalizedOpen => tr('Erstellt (Offen)', 'Finalized (Open)');
   String get statusMarkSent => tr('Als versendet markieren', 'Mark as sent');
   String get statusMarkPaid => tr('Als bezahlt markieren', 'Mark as paid');
@@ -388,6 +400,22 @@ class AppStrings {
   String get processing => tr('Verarbeite...', 'Processing...');
   String get shareAllPdfs =>
       tr('Alle PDFs teilen / sichern', 'Share / Save all PDFs');
+  String csvFinalizedNotice(int count) => tr(
+        '$count Rechnungen finalisiert & als PDF erzeugt!',
+        '$count invoices finalized & saved as PDFs!',
+      );
+  String csvDraftsImportedNotice(int count) => tr(
+        '$count Entwürfe importiert.',
+        '$count drafts imported.',
+      );
+  String get csvImportFailed => tr(
+        'CSV-Import fehlgeschlagen. Bitte Datei prüfen.',
+        'CSV import failed. Please check the file.',
+      );
+  String csvShareSubject(int count) => tr(
+        'Serien-Rechnungen ($count PDFs)',
+        'Batch Invoices ($count PDFs)',
+      );
 
   // Backups & data security
   String get backupHeroTitle =>
@@ -414,8 +442,10 @@ class AppStrings {
       );
   String get backupSaveCancelled =>
       tr('Speichern abgebrochen.', 'Save cancelled.');
-  String backupFailed(Object err) =>
-      tr('Backup fehlgeschlagen: $err', 'Backup failed: $err');
+  String get backupFailed => tr(
+        'Backup fehlgeschlagen. Bitte erneut versuchen.',
+        'Backup failed. Please try again.',
+      );
   String get noPdfsYet => tr(
         'Noch keine gespeicherten Rechnungs-PDFs vorhanden.',
         'No saved invoice PDFs yet.',
@@ -424,8 +454,10 @@ class AppStrings {
         'Rechnungs-PDFs als ZIP gespeichert.',
         'Invoice PDFs saved as ZIP.',
       );
-  String pdfExportFailed(Object err) =>
-      tr('PDF-Export fehlgeschlagen: $err', 'PDF export failed: $err');
+  String get pdfExportFailed => tr(
+        'PDF-Export fehlgeschlagen. Bitte erneut versuchen.',
+        'PDF export failed. Please try again.',
+      );
   String get shareActionLabel => tr(
         'Teilen (Mail, AirDrop, App…)',
         'Share (Mail, AirDrop, App…)',
@@ -501,8 +533,10 @@ class AppStrings {
         'Backup wiederhergestellt ($invoices Rechnungen, $pdfs PDFs).',
         'Backup restored ($invoices invoices, $pdfs PDFs).',
       );
-  String restoreFailed(Object err) =>
-      tr('Wiederherstellung fehlgeschlagen: $err', 'Restore failed: $err');
+  String get restoreFailed => tr(
+        'Wiederherstellung fehlgeschlagen. Bitte Datei prüfen.',
+        'Restore failed. Please check the file.',
+      );
   String get deviceAuthNotConfigured => tr(
         'Auf diesem Gerät ist keine Face ID / Touch ID / Gerätecode-Sperre eingerichtet.',
         'No Face ID / Touch ID / device passcode lock is configured on this device.',

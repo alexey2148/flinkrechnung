@@ -405,4 +405,190 @@ void main() {
       await tempRoot.delete(recursive: true);
     }
   });
+
+  test('CSV-Export schützt vor Formula Injection und erhält negative Gutschriften',
+      () async {
+    expect(BackupService.sanitizeCsvCell('=1+1'), "'=1+1");
+    expect(BackupService.sanitizeCsvCell('+cmd'), "'+cmd");
+    expect(BackupService.sanitizeCsvCell('-2+3'), "'-2+3");
+    expect(BackupService.sanitizeCsvCell('@SUM(A1)'), "'@SUM(A1)");
+    expect(BackupService.sanitizeCsvCell('  =cmd'), "'  =cmd");
+    expect(BackupService.sanitizeCsvCell('\t=cmd'), "'\t=cmd");
+    expect(BackupService.sanitizeCsvCell('Familie Weber'), 'Familie Weber');
+    expect(BackupService.sanitizeCsvCell(''), '');
+
+    final db = AppDatabase(
+      factory: databaseFactoryFfi,
+      customPath: inMemoryDatabasePath,
+    );
+    await db.database;
+
+    try {
+      final invoiceRepo = InvoiceRepository(db);
+      final now = DateTime(2026, 12, 29);
+      final normalDraft = await invoiceRepo.createDraft(
+        Invoice(
+          clientNameSnapshot: 'Familie Weber',
+          issueDate: now,
+          dueDate: now,
+          items: const [
+            InvoiceItem(title: 'Leistung', quantity: 1, unitPriceCents: 3500),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final finalized = await invoiceRepo.finalizeInvoice(normalDraft.id!);
+      await invoiceRepo.cancelInvoiceWithCreditNote(finalized.id!);
+
+      final injectedDraft = await invoiceRepo.createDraft(
+        Invoice(
+          clientNameSnapshot: '=HYPERLINK("https://evil.example")',
+          issueDate: now,
+          dueDate: now,
+          items: const [
+            InvoiceItem(title: 'Test', quantity: 1, unitPriceCents: 1000),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await invoiceRepo.finalizeInvoice(injectedDraft.id!);
+
+      final created = await backupService.createBackupZipBytes(
+        companyRepository: CompanyRepository(db),
+        clientRepository: ClientRepository(db),
+        templateRepository: TemplateRepository(db),
+        invoiceRepository: invoiceRepo,
+        createdAt: now,
+      );
+
+      final archive = ZipDecoder().decodeBytes(created.bytes);
+      final csvFile = archive.findFile('rechnungen.csv')!;
+      final csvText = utf8.decode(csvFile.content as List<int>);
+
+      expect(csvText.contains("'=HYPERLINK"), isTrue);
+      expect(csvText.contains('Familie Weber'), isTrue);
+      expect(csvText.contains('-35,00 €'), isTrue);
+    } finally {
+      await db.close();
+    }
+  });
+
+  test('ZIP-Größenlimits blockieren zu große oder übergroß entpackte Archive',
+      () async {
+    final db = AppDatabase(
+      factory: databaseFactoryFfi,
+      customPath: inMemoryDatabasePath,
+    );
+    await db.database;
+
+    try {
+      final created = await backupService.createBackupZipBytes(
+        companyRepository: CompanyRepository(db),
+        clientRepository: ClientRepository(db),
+        templateRepository: TemplateRepository(db),
+        invoiceRepository: InvoiceRepository(db),
+      );
+
+      const tinyCompressedLimit = BackupService(maxCompressedBytes: 10);
+      expect(
+        () => tinyCompressedLimit.inspectBackupZip(created.bytes),
+        throwsA(isA<BackupValidationException>()),
+      );
+
+      const tinyUncompressedLimit = BackupService(maxUncompressedBytes: 10);
+      expect(
+        () => tinyUncompressedLimit.inspectBackupZip(created.bytes),
+        throwsA(isA<BackupValidationException>()),
+      );
+
+      const tinyEntryLimit = BackupService(maxEntries: 1);
+      expect(
+        () => tinyEntryLimit.inspectBackupZip(created.bytes),
+        throwsA(isA<BackupValidationException>()),
+      );
+
+      const tinyCryptoLimit = BackupCryptoService(maxCompressedBytes: 10);
+      expect(tinyCryptoLimit.isEncryptedArchive(created.bytes), isFalse);
+      await expectLater(
+        () => tinyCryptoLimit.decryptZip(
+          encryptedZipBytes: created.bytes,
+          password: 'password123',
+        ),
+        throwsA(isA<BackupWrongPasswordException>()),
+      );
+    } finally {
+      await db.close();
+    }
+  });
+
+  test('PBKDF2 läuft im Isolate mit 210k Iterationen, ist abwärtskompatibel und blockiert zu niedrige Iterationen',
+      () async {
+    const crypto = BackupCryptoService();
+    expect(BackupCryptoService.defaultIterations, 210000);
+
+    final samplePlain = Uint8List.fromList(utf8.encode('hello-backup-payload'));
+
+    // Standardwert (210.000 Iterationen)
+    final encryptedDefault = await crypto.encryptZip(
+      plainZipBytes: samplePlain,
+      password: 'StrongPassword#2026',
+    );
+    final decryptedDefault = await crypto.decryptZip(
+      encryptedZipBytes: encryptedDefault,
+      password: 'StrongPassword#2026',
+    );
+    expect(decryptedDefault, samplePlain);
+
+    // Älteres Archiv mit 100.000 Iterationen bleibt lesbar.
+    final encryptedLegacy = await crypto.encryptZip(
+      plainZipBytes: samplePlain,
+      password: 'StrongPassword#2026',
+      iterations: 100000,
+    );
+    final decryptedLegacy = await crypto.decryptZip(
+      encryptedZipBytes: encryptedLegacy,
+      password: 'StrongPassword#2026',
+    );
+    expect(decryptedLegacy, samplePlain);
+
+    // Zu niedrige Iterationen (< 10.000) werden beim Entschlüsseln abgelehnt.
+    final weakEncrypted = await crypto.encryptZip(
+      plainZipBytes: samplePlain,
+      password: 'StrongPassword#2026',
+      iterations: 500,
+    );
+    await expectLater(
+      () => crypto.decryptZip(
+        encryptedZipBytes: weakEncrypted,
+        password: 'StrongPassword#2026',
+      ),
+      throwsA(isA<BackupWrongPasswordException>()),
+    );
+  });
+
+  test('cleanupLegacyBackupsDirectory entfernt alten backups-Ordner ohne Fehler',
+      () async {
+    final tempDocs = await Directory.systemTemp.createTemp('legacy_docs_');
+    try {
+      final legacyDir = Directory('${tempDocs.path}/backups');
+      await legacyDir.create(recursive: true);
+      final staleFile = File('${legacyDir.path}/old_backup.zip');
+      await staleFile.writeAsBytes([1, 2, 3]);
+      expect(await legacyDir.exists(), isTrue);
+
+      await backupService.cleanupLegacyBackupsDirectory(
+        documentsDirectory: tempDocs,
+      );
+      expect(await legacyDir.exists(), isFalse);
+
+      // Zweiter Aufruf ohne vorhandenen Ordner darf keinen Fehler werfen.
+      await backupService.cleanupLegacyBackupsDirectory(
+        documentsDirectory: tempDocs,
+      );
+    } finally {
+      await tempDocs.delete(recursive: true);
+    }
+  });
 }

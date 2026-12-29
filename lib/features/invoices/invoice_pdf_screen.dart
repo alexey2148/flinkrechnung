@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:typed_data';
 
 import 'package:flutter_email_sender/flutter_email_sender.dart';
@@ -67,10 +68,11 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
         _profile = profile;
         _loading = false;
       });
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('Load invoice failed', name: 'InvoicePdf', error: e, stackTrace: st);
       if (!mounted) return;
       setState(() {
-        _error = widget.deps.strings.loadError(e);
+        _error = widget.deps.strings.loadError;
         _loading = false;
       });
     }
@@ -112,10 +114,11 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
         ),
       );
       await _loadData();
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('Finalize invoice failed', name: 'InvoicePdf', error: e, stackTrace: st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(widget.deps.strings.finalizeFailed(e))),
+        SnackBar(content: Text(widget.deps.strings.finalizeFailed)),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -198,10 +201,11 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
           ),
         ),
       );
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('Cancel invoice failed', name: 'InvoicePdf', error: e, stackTrace: st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.finalizeFailed(e))),
+        SnackBar(content: Text(s.cancelFailed)),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -210,7 +214,7 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
 
   Future<void> _openLinkedDocument(int documentId) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => InvoicePdfScreen(
           deps: widget.deps,
           invoiceId: documentId,
@@ -304,10 +308,11 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
       await _sharePdf(fallbackHint: s.emailFallbackToShare);
     } on FlutterEmailSenderUnsupportedFeatureException {
       await _sharePdf(fallbackHint: s.emailFallbackToShare);
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('Send email failed', name: 'InvoicePdf', error: e, stackTrace: st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.emailFailed(e))),
+        SnackBar(content: Text(s.emailFailed)),
       );
     } finally {
       if (mounted) setState(() => _busy = false);

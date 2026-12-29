@@ -92,7 +92,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   Future<void> _openNewInvoice() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => InvoiceEditorScreen(deps: widget.deps),
       ),
     );
@@ -101,7 +101,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   Future<void> _openCsvImport() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => CsvImportScreen(deps: widget.deps),
       ),
     );
@@ -110,7 +110,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   Future<void> _openBackups() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => BackupAndSecurityScreen(deps: widget.deps),
       ),
     );
@@ -119,7 +119,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   Future<void> _openInvoice(Invoice invoice) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => InvoicePdfScreen(
           deps: widget.deps,
           invoiceId: invoice.id!,
@@ -149,7 +149,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                 s.openInvoicesLabel,
                 style: TextStyle(
                   color: isApple
-                      ? Colors.white.withValues(alpha: 0.84)
+                      ? IosDesignTheme.heroForegroundMuted
                       : scheme.onPrimaryContainer.withValues(alpha: 0.8),
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
@@ -165,7 +165,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                     language: lang,
                   ),
                   style: TextStyle(
-                    color: isApple ? Colors.white : scheme.onPrimaryContainer,
+                    color: isApple
+                        ? IosDesignTheme.heroForeground
+                        : scheme.onPrimaryContainer,
                     fontSize: 30,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.8,
@@ -181,14 +183,14 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: isApple
-                ? Colors.white.withValues(alpha: 0.2)
+                ? IosDesignTheme.heroBadgeBackground
                 : scheme.surface.withValues(alpha: 0.72),
             borderRadius: BorderRadius.circular(99),
           ),
           child: Text(
             s.totalCount(_invoices.length),
             style: TextStyle(
-              color: isApple ? Colors.white : scheme.onSurface,
+              color: isApple ? IosDesignTheme.heroForeground : scheme.onSurface,
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
             ),
@@ -225,164 +227,192 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           : fab,
       body: RefreshIndicator(
         onRefresh: _loadInvoices,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, isApple ? 160 : 88),
-          children: [
-            if (_securitySettings.shouldRemindBackup) ...[
-              Card(
-                color: IosDesignTheme.systemOrange.withValues(alpha: 0.14),
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.verified_user_rounded,
-                    color: IosDesignTheme.systemOrange,
-                  ),
-                  title: Text(s.backupRecommended),
-                  subtitle: Text(
-                    s.backupReminderSubtitle(
-                      _securitySettings.finalizedSinceBackup,
-                    ),
-                  ),
-                  trailing: FilledButton.tonal(
-                    onPressed: _openBackups,
-                    child: Text(s.backupNowShort),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-            ],
-            if (isApple)
-              IosHeroGradientCard(child: heroContent)
-            else
-              Card(
-                color: scheme.primaryContainer,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: heroContent,
-                ),
-              ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _searchCtrl,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                hintText: s.searchInvoicesHint,
-                suffixIcon: _searchCtrl.text.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() {});
-                        },
-                        icon: const Icon(
-                          Icons.cancel_rounded,
-                          size: 18,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_securitySettings.shouldRemindBackup) ...[
+                      Card(
+                        color: IosDesignTheme.systemOrange.withValues(alpha: 0.14),
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.verified_user_rounded,
+                            color: IosDesignTheme.systemOrange,
+                          ),
+                          title: Text(s.backupRecommended),
+                          subtitle: Text(
+                            s.backupReminderSubtitle(
+                              _securitySettings.finalizedSinceBackup,
+                            ),
+                          ),
+                          trailing: FilledButton.tonal(
+                            onPressed: _openBackups,
+                            child: Text(s.backupNowShort),
+                          ),
                         ),
                       ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildChip(_InvoiceFilter.all, s.filterAll),
-                  const SizedBox(width: 8),
-                  _buildChip(_InvoiceFilter.drafts, s.filterDrafts),
-                  const SizedBox(width: 8),
-                  _buildChip(_InvoiceFilter.open, s.filterOpen),
-                  const SizedBox(width: 8),
-                  _buildChip(_InvoiceFilter.paid, s.filterPaid),
-                  const SizedBox(width: 8),
-                  _buildChip(_InvoiceFilter.creditNotes, s.filterCreditNotes),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (filtered.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.receipt_long_outlined, size: 42),
-                      const SizedBox(height: 8),
-                      Text(
-                        s.noInvoicesTitle,
-                        textAlign: TextAlign.center,
+                      const SizedBox(height: 6),
+                    ],
+                    if (isApple)
+                      IosHeroGradientCard(child: heroContent)
+                    else
+                      Card(
+                        color: scheme.primaryContainer,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: heroContent,
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _searchCtrl,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        hintText: s.searchInvoicesHint,
+                        suffixIcon: _searchCtrl.text.isEmpty
+                            ? null
+                            : IconButton(
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  setState(() {});
+                                },
+                                icon: const Icon(
+                                  Icons.cancel_rounded,
+                                  size: 18,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
                         children: [
-                          FilledButton.tonalIcon(
-                            onPressed: _openNewInvoice,
-                            icon: const Icon(Icons.add),
-                            label: Text(s.firstInvoiceButton),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: _openCsvImport,
-                            icon: const Icon(Icons.upload_file),
-                            label: Text(s.importCsvButton),
+                          _buildChip(_InvoiceFilter.all, s.filterAll),
+                          const SizedBox(width: 8),
+                          _buildChip(_InvoiceFilter.drafts, s.filterDrafts),
+                          const SizedBox(width: 8),
+                          _buildChip(_InvoiceFilter.open, s.filterOpen),
+                          const SizedBox(width: 8),
+                          _buildChip(_InvoiceFilter.paid, s.filterPaid),
+                          const SizedBox(width: 8),
+                          _buildChip(
+                            _InvoiceFilter.creditNotes,
+                            s.filterCreditNotes,
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              )
-            else
-              for (final inv in filtered)
-                Card(
-                  child: ListTile(
-                    title: Text(
-                      inv.clientNameSnapshot,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      '${inv.invoiceNumber ?? s.draftLabel}'
-                      '${inv.isCreditNote && (inv.referenceInvoiceNumber ?? '').isNotEmpty ? ' (${s.tr('zu', 'for')} ${inv.referenceInvoiceNumber})' : ''}'
-                      '  •  '
-                      '${MoneyFormatter.formatDate(inv.issueDate, language: lang)}'
-                      '${inv.language == AppLanguage.en ? '  •  EN' : ''}',
-                    ),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          MoneyFormatter.formatEuroCents(
-                            inv.totals.grossTotalCents,
-                            language: lang,
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, isApple ? 160 : 88),
+              sliver: _loading
+                  ? const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    )
+                  : filtered.isEmpty
+                      ? SliverToBoxAdapter(
+                          child: Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                children: [
+                                  const Icon(Icons.receipt_long_outlined, size: 42),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    s.noInvoicesTitle,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      FilledButton.tonalIcon(
+                                        onPressed: _openNewInvoice,
+                                        icon: const Icon(Icons.add),
+                                        label: Text(s.firstInvoiceButton),
+                                      ),
+                                      OutlinedButton.icon(
+                                        onPressed: _openCsvImport,
+                                        icon: const Icon(Icons.upload_file),
+                                        label: Text(s.importCsvButton),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
+                        )
+                      : SliverList.builder(
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final inv = filtered[index];
+                            return Card(
+                              key: ValueKey(inv.id ?? 'draft_$index'),
+                              child: ListTile(
+                                title: Text(
+                                  inv.clientNameSnapshot,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '${inv.invoiceNumber ?? s.draftLabel}'
+                                  '${inv.isCreditNote && (inv.referenceInvoiceNumber ?? '').isNotEmpty ? ' (${s.tr('zu', 'for')} ${inv.referenceInvoiceNumber})' : ''}'
+                                  '  •  '
+                                  '${MoneyFormatter.formatDate(inv.issueDate, language: lang)}'
+                                  '${inv.language == AppLanguage.en ? '  •  EN' : ''}',
+                                ),
+                                trailing: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      MoneyFormatter.formatEuroCents(
+                                        inv.totals.grossTotalCents,
+                                        language: lang,
+                                      ),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    IosStatusBadge(
+                                      label: inv.isCreditNote
+                                          ? inv.documentType.label(lang)
+                                          : inv.status.label(lang),
+                                      color: inv.isCreditNote
+                                          ? IosDesignTheme.systemIndigo
+                                          : _statusColor(context, inv.status),
+                                    ),
+                                  ],
+                                ),
+                                onTap: () => _openInvoice(inv),
+                              ),
+                            );
+                          },
                         ),
-                        const SizedBox(height: 3),
-                        IosStatusBadge(
-                          label: inv.isCreditNote
-                              ? inv.documentType.label(lang)
-                              : inv.status.label(lang),
-                          color: inv.isCreditNote
-                              ? IosDesignTheme.systemIndigo
-                              : _statusColor(context, inv.status),
-                        ),
-                      ],
-                    ),
-                    onTap: () => _openInvoice(inv),
-                  ),
-                ),
+            ),
           ],
         ),
       ),

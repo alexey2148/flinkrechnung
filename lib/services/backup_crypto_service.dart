@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -19,13 +20,28 @@ class BackupWrongPasswordException implements Exception {
 /// Encrypts and decrypts complete ZIP backups cross-platform
 /// (Android ↔ iOS) using AES-256-GCM and PBKDF2-HMAC-SHA256.
 class BackupCryptoService {
-  const BackupCryptoService();
+  const BackupCryptoService({
+    this.maxCompressedBytes = maxCompressedZipBytes,
+    this.maxOuterEntries = _maxOuterEntries,
+    this.maxManifestBytes = _maxManifestBytes,
+    this.maxPayloadBytes = _maxPayloadBytes,
+  });
+
+  final int maxCompressedBytes;
+  final int maxOuterEntries;
+  final int maxManifestBytes;
+  final int maxPayloadBytes;
 
   static const int encryptionVersion = 1;
-  static const int defaultIterations = 100000;
+  static const int defaultIterations = 210000;
+  static const int maxCompressedZipBytes = 100 * 1024 * 1024;
+  static const int _maxOuterEntries = 10;
+  static const int _maxManifestBytes = 64 * 1024;
+  static const int _maxPayloadBytes = 120 * 1024 * 1024;
   static const int _saltLengthBytes = 16;
   static const int _nonceLengthBytes = 12;
-  static const int _minAllowedIterations = 1000;
+  static const int _macLengthBytes = 16;
+  static const int _minAllowedIterations = 10000;
   static const String _appId = 'flinkrechnung';
   static const Set<String> _acceptedAppIds = {'flinkrechnung', 'rechnung_leicht'};
   static const String _manifestEntryName = 'manifest.json';
@@ -35,10 +51,14 @@ class BackupCryptoService {
 
   /// Detects via the outer ZIP manifest whether a backup is encrypted.
   bool isEncryptedArchive(Uint8List zipBytes) {
+    if (zipBytes.length > maxCompressedBytes) return false;
     try {
       final archive = ZipDecoder().decodeBytes(zipBytes);
+      if (archive.length > maxOuterEntries) return false;
       final manifestFile = archive.findFile(_manifestEntryName);
-      if (manifestFile == null) return false;
+      if (manifestFile == null || manifestFile.size > maxManifestBytes) {
+        return false;
+      }
       final manifest = jsonDecode(
         utf8.decode(manifestFile.content as List<int>),
       );
@@ -70,7 +90,7 @@ class BackupCryptoService {
       List<int>.generate(_nonceLengthBytes, (_) => random.nextInt(256)),
     );
 
-    final secretKey = await _deriveKey(
+    final secretKey = await _deriveKeyInIsolate(
       password: password,
       salt: salt,
       iterations: iterations,
@@ -117,6 +137,12 @@ class BackupCryptoService {
     required Uint8List encryptedZipBytes,
     required String password,
   }) async {
+    if (encryptedZipBytes.length > maxCompressedBytes) {
+      throw BackupWrongPasswordException(
+        'Das verschlüsselte Backup überschreitet das zulässige Größenlimit.',
+      );
+    }
+
     late final Archive outer;
     try {
       outer = ZipDecoder().decodeBytes(encryptedZipBytes);
@@ -126,11 +152,24 @@ class BackupCryptoService {
       );
     }
 
+    if (outer.length > maxOuterEntries) {
+      throw BackupWrongPasswordException(
+        'Das verschlüsselte Backup enthält unerwartet viele Dateien.',
+      );
+    }
+
     final manifestFile = outer.findFile(_manifestEntryName);
     final payloadFile = outer.findFile(_payloadEntryName);
     if (manifestFile == null || payloadFile == null) {
       throw BackupWrongPasswordException(
         'Verschlüsseltes Backup ist unvollständig oder beschädigt.',
+      );
+    }
+
+    if (manifestFile.size > maxManifestBytes ||
+        payloadFile.size > maxPayloadBytes) {
+      throw BackupWrongPasswordException(
+        'Das verschlüsselte Backup überschreitet das zulässige Größenlimit.',
       );
     }
 
@@ -179,9 +218,17 @@ class BackupCryptoService {
       );
     }
 
-    final secretKey = await _deriveKey(
+    if (salt.length != _saltLengthBytes ||
+        nonce.length != _nonceLengthBytes ||
+        macBytes.length != _macLengthBytes) {
+      throw BackupWrongPasswordException(
+        'Ungültige Verschlüsselungs-Metadaten im Backup.',
+      );
+    }
+
+    final secretKey = await _deriveKeyInIsolate(
       password: password,
-      salt: salt,
+      salt: Uint8List.fromList(salt),
       iterations: iterations,
     );
     final secretBox = SecretBox(
@@ -207,19 +254,32 @@ class BackupCryptoService {
     }
   }
 
-  Future<SecretKey> _deriveKey({
+  static Future<SecretKey> _deriveKeyInIsolate({
     required String password,
-    required List<int> salt,
+    required Uint8List salt,
     required int iterations,
-  }) {
+  }) async {
+    final keyBytes = await Isolate.run(
+      () => _deriveKeyBytes(password, salt, iterations),
+    );
+    return SecretKey(keyBytes);
+  }
+
+  static Future<Uint8List> _deriveKeyBytes(
+    String password,
+    Uint8List salt,
+    int iterations,
+  ) async {
     final pbkdf2 = Pbkdf2(
       macAlgorithm: Hmac.sha256(),
       iterations: iterations,
       bits: 256,
     );
-    return pbkdf2.deriveKeyFromPassword(
+    final secretKey = await pbkdf2.deriveKeyFromPassword(
       password: password,
       nonce: salt,
     );
+    final bytes = await secretKey.extractBytes();
+    return Uint8List.fromList(bytes);
   }
 }

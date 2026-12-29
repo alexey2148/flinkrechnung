@@ -280,7 +280,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
-                    MaterialPageRoute(
+                    MaterialPageRoute<void>(
                       builder: (_) =>
                           BackupAndSecurityScreen(deps: widget.deps),
                     ),

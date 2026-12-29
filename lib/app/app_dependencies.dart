@@ -26,13 +26,17 @@ class AppDependencies {
     this.backupService = const BackupService(),
     AppLockService? appLockService,
     AppLanguage initialLanguage = AppLanguage.de,
+    bool initialBiometricLockEnabled = false,
   })  : appLockService = appLockService ?? LocalAppLockService(),
-        languageNotifier = ValueNotifier<AppLanguage>(initialLanguage);
+        languageNotifier = ValueNotifier<AppLanguage>(initialLanguage),
+        biometricLockNotifier =
+            ValueNotifier<bool>(initialBiometricLockEnabled);
 
   factory AppDependencies.createDefault({
     AppDatabase? database,
     AppLockService? appLockService,
     AppLanguage initialLanguage = AppLanguage.de,
+    bool initialBiometricLockEnabled = false,
   }) {
     final db = database ?? AppDatabase();
     return AppDependencies(
@@ -44,6 +48,7 @@ class AppDependencies {
       settingsRepository: SettingsRepository(db),
       appLockService: appLockService,
       initialLanguage: initialLanguage,
+      initialBiometricLockEnabled: initialBiometricLockEnabled,
     );
   }
 
@@ -58,11 +63,22 @@ class AppDependencies {
   final BackupService backupService;
   final AppLockService appLockService;
   final ValueNotifier<AppLanguage> languageNotifier;
+  final ValueNotifier<bool> biometricLockNotifier;
 
   AppStrings get strings => AppStrings(languageNotifier.value);
 
   Future<void> setAppLanguage(AppLanguage language) async {
     await settingsRepository.setAppLanguage(language);
     languageNotifier.value = language;
+  }
+
+  Future<void> setBiometricLockEnabled(bool enabled) async {
+    await settingsRepository.setBiometricLockEnabled(enabled);
+    biometricLockNotifier.value = enabled;
+  }
+
+  void dispose() {
+    languageNotifier.dispose();
+    biometricLockNotifier.dispose();
   }
 }

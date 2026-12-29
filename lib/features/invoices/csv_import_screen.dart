@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -115,32 +116,35 @@ Max Mustermann;Beispielweg 5;54321 Beispielort;Sehr geehrter Herr Mustermann;2;1
         _busy = false;
       });
 
+      final s = widget.deps.strings;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             _finalizeAndBuildPdfs
-                ? '${pdfFiles.length} Rechnungen finalisiert & als PDF erzeugt!'
-                : '${createdInvoices.length} Entwürfe importiert.',
+                ? s.csvFinalizedNotice(pdfFiles.length)
+                : s.csvDraftsImportedNotice(createdInvoices.length),
           ),
         ),
       );
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('CSV import failed', name: 'CsvImport', error: e, stackTrace: st);
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Import fehlgeschlagen: $e')),
+        SnackBar(content: Text(widget.deps.strings.csvImportFailed)),
       );
     }
   }
 
   Future<void> _shareGeneratedPdfs() async {
     if (_generatedPdfs.isEmpty) return;
+    final s = widget.deps.strings;
     await SharePlus.instance.share(
       ShareParams(
         files: _generatedPdfs
             .map((f) => XFile(f.path, mimeType: 'application/pdf'))
             .toList(),
-        subject: 'Serien-Rechnungen (${_generatedPdfs.length} PDFs)',
+        subject: s.csvShareSubject(_generatedPdfs.length),
       ),
     );
   }

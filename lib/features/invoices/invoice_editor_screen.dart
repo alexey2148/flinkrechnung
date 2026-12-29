@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_dependencies.dart';
@@ -397,17 +399,18 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
 
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
+        MaterialPageRoute<void>(
           builder: (_) => InvoicePdfScreen(
             deps: widget.deps,
             invoiceId: finalized.id!,
           ),
         ),
       );
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('Save invoice failed', name: 'InvoiceEditor', error: e, stackTrace: st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.saveFailed(e))),
+        SnackBar(content: Text(s.saveFailed)),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

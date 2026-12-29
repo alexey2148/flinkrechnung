@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -32,6 +35,7 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(widget.deps.backupService.cleanupLegacyBackupsDirectory());
     _loadStatus();
   }
 
@@ -118,10 +122,11 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
           ),
         ),
       );
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('Backup operation failed', name: 'BackupAndSecurity', error: e, stackTrace: st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.backupFailed(e))),
+        SnackBar(content: Text(s.backupFailed)),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -168,10 +173,11 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
           ),
         ),
       );
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('Backup operation failed', name: 'BackupAndSecurity', error: e, stackTrace: st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.backupFailed(e))),
+        SnackBar(content: Text(s.backupFailed)),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -250,10 +256,11 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
           subject: s.exportAllPdfsTitle,
         ),
       );
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('PDF ZIP export failed', name: 'BackupAndSecurity', error: e, stackTrace: st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.pdfExportFailed(e))),
+        SnackBar(content: Text(s.pdfExportFailed)),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -341,10 +348,11 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.message)),
       );
-    } catch (e) {
+    } on Exception catch (e, st) {
+      developer.log('Restore backup failed', name: 'BackupAndSecurity', error: e, stackTrace: st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.restoreFailed(e))),
+        SnackBar(content: Text(s.restoreFailed)),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -366,7 +374,7 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
       if (!ok) return;
     }
 
-    await widget.deps.settingsRepository.setBiometricLockEnabled(enable);
+    await widget.deps.setBiometricLockEnabled(enable);
     await _loadStatus();
   }
 

@@ -15,6 +15,11 @@ class IosDesignTheme {
   static const Color systemRed = Color(0xFFFF3B30);
   static const Color systemOrange = Color(0xFFFF9500);
 
+  // Foreground/badge colors over the blue iOS hero gradient
+  static const Color heroForeground = Colors.white;
+  static Color get heroForegroundMuted => Colors.white.withValues(alpha: 0.84);
+  static Color get heroBadgeBackground => Colors.white.withValues(alpha: 0.2);
+
   // Grouped backgrounds & surfaces
   static const Color lightCanvas = Color(0xFFF2F2F7);
   static const Color lightCard = Color(0xFFFFFFFF);
@@ -307,7 +312,7 @@ class LiquidGlassTabBar extends StatelessWidget {
     final primary = Theme.of(context).colorScheme.primary;
     final inactive =
         isDark ? const Color(0xFFAEAEB2) : const Color(0xFF3C3C43).withValues(alpha: 0.72);
-    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, bottomInset > 0 ? bottomInset : 12),
@@ -383,11 +388,15 @@ class _TabPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: item.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(26),
@@ -420,6 +429,7 @@ class _TabPill extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
