@@ -1,11 +1,14 @@
 import 'dart:developer' as developer;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_dependencies.dart';
 import '../../core/app_strings.dart';
 import '../../core/invoice_calculator.dart';
+import '../../core/ios_theme.dart';
 import '../../core/money.dart';
+import '../../core/widgets/keyboard_done_bar.dart';
 import '../../core/widgets/salutation_field.dart';
 import '../../data/models/client.dart';
 import '../../data/models/company_profile.dart';
@@ -310,6 +313,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   }
 
   Future<void> _save({required bool finalize}) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final s = widget.deps.strings;
     if (!_formKey.currentState!.validate()) return;
     if (finalize && _items.isEmpty) {
@@ -437,17 +441,28 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       pricesIncludeVat: pricesIncludeVat,
     );
 
+    final isApple = IosDesignTheme.isApplePlatform(context);
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
           widget.existingDraft == null ? s.newInvoice : s.editDraftTitle,
         ),
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
+      body: Column(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.all(16),
+                  children: [
             Text(
               s.invoiceLanguageLabel,
               style: Theme.of(context).textTheme.bodySmall,
@@ -775,8 +790,14 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
               ],
             ),
             const SizedBox(height: 24),
-          ],
-        ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (isApple && keyboardOpen)
+            KeyboardDoneBar(doneLabel: s.doneButton),
+        ],
       ),
     );
   }
@@ -893,6 +914,10 @@ class _InvoiceItemDialogState extends State<_InvoiceItemDialog> {
                       controller: _qtyCtrl,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                      ],
+                      textInputAction: TextInputAction.done,
                       decoration: InputDecoration(labelText: s.itemQtyField),
                       validator: (v) {
                         final n = _parseNumber(v ?? '');
@@ -914,6 +939,10 @@ class _InvoiceItemDialogState extends State<_InvoiceItemDialog> {
                 controller: _priceCtrl,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                ],
+                textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
                   labelText: s.itemPriceFieldFor(
                     pricesIncludeVat:

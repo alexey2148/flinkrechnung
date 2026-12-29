@@ -512,20 +512,125 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
             ),
           ),
         Expanded(
-          child: PdfPreview(
+          child: PdfPreview.builder(
             key: ValueKey(
               '${invoice.id}-${invoice.updatedAt.toIso8601String()}-${invoice.status.dbValue}-${invoice.language.code}',
             ),
             build: (_) => _buildPdfBytes(),
+            dpi: 200,
             canChangeOrientation: false,
             canChangePageFormat: false,
             canDebug: false,
             allowSharing: true,
             allowPrinting: true,
+            scrollViewDecoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+            ),
             pdfFileName: widget.deps.pdfInvoiceService.buildPdfFileName(invoice),
+            pagesBuilder: (context, pages) => ZoomablePdfPages(pages: pages),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// PDF preview pages supporting immediate 2-finger pinch-to-zoom (1x–5x)
+/// and double-tap zoom toggle (1x ↔ 2.5x).
+class ZoomablePdfPages extends StatefulWidget {
+  const ZoomablePdfPages({
+    super.key,
+    required this.pages,
+  });
+
+  final List<PdfPreviewPageData> pages;
+
+  @override
+  State<ZoomablePdfPages> createState() => _ZoomablePdfPagesState();
+}
+
+class _ZoomablePdfPagesState extends State<ZoomablePdfPages> {
+  final _transformationController = TransformationController();
+  TapDownDetails? _doubleTapDetails;
+  bool _isZoomed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _transformationController.addListener(_onTransformChanged);
+  }
+
+  @override
+  void dispose() {
+    _transformationController.removeListener(_onTransformChanged);
+    _transformationController.dispose();
+    super.dispose();
+  }
+
+  void _onTransformChanged() {
+    final zoomed = _transformationController.value.getMaxScaleOnAxis() > 1.02;
+    if (zoomed != _isZoomed && mounted) {
+      setState(() => _isZoomed = zoomed);
+    }
+  }
+
+  void _handleDoubleTap() {
+    if (_transformationController.value.getMaxScaleOnAxis() > 1.05) {
+      _transformationController.value = Matrix4.identity();
+      return;
+    }
+
+    const scale = 2.5;
+    final pos = _doubleTapDetails?.localPosition ?? Offset.zero;
+    final matrix = Matrix4.identity()
+      ..setEntry(0, 0, scale)
+      ..setEntry(1, 1, scale)
+      ..setEntry(0, 3, -pos.dx * (scale - 1))
+      ..setEntry(1, 3, -pos.dy * (scale - 1));
+    _transformationController.value = matrix;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onDoubleTapDown: (details) => _doubleTapDetails = details,
+      onDoubleTap: _handleDoubleTap,
+      child: InteractiveViewer(
+        transformationController: _transformationController,
+        minScale: 1.0,
+        maxScale: 5.0,
+        panEnabled: true,
+        scaleEnabled: true,
+        child: SingleChildScrollView(
+          physics: _isZoomed
+              ? const NeverScrollableScrollPhysics()
+              : const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          child: Column(
+            children: [
+              for (final page in widget.pages)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(4),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.14),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: page.aspectRatio,
+                    child: Image(image: page.image, fit: BoxFit.contain),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

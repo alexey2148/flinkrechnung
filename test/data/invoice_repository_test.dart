@@ -55,6 +55,7 @@ void main() {
         pdfTextColorHex: '#1E3A5F',
         pdfFooterPrimaryColorHex: '#FF7814',
         pdfFooterSecondaryColorHex: '#5E60FF',
+        showGiroCode: false,
       ),
     );
 
@@ -64,6 +65,7 @@ void main() {
     expect(loaded.pdfDesignEnabled, isFalse);
     expect(loaded.pdfFontFamily, 'montserrat');
     expect(loaded.pdfTextColorHex, '#1E3A5F');
+    expect(loaded.showGiroCode, isFalse);
     expect(loaded.isSmallBusiness, isTrue);
     expect(loaded.formatInvoiceNumber(loaded.nextInvoiceNumber, date: DateTime(2026, 12)), 'INV-2026-0042');
   });

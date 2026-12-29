@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:printing/printing.dart';
 import 'package:flinkrechnung/app/app_dependencies.dart';
 import 'package:flinkrechnung/core/app_strings.dart';
 import 'package:flinkrechnung/core/ios_theme.dart';
@@ -714,7 +717,7 @@ void main() {
     await tester.runAsync(() => db.close());
   });
 
-  testWidgets('Modern-Banking-Startseite zeigt Onboarding, KPIs, Monatsgruppen und Überfällig-Badge',
+  testWidgets('Minimalistische Startseite zeigt ruhiges Onboarding ohne Such-Ballast und danach Liste mit Überfällig-Badge',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(375, 667);
     tester.view.devicePixelRatio = 1.0;
@@ -737,17 +740,18 @@ void main() {
       );
     });
 
-    // 1. Leerer Zustand: einladende Karte, kein doppelter FAB.
+    // 1. Leerer Zustand: maximal ruhig — kein doppelter FAB, keine Suche/Filter, keine Extra-KPIs.
     await tester.pumpWidget(FlinkRechnungApp(deps: deps));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
 
     expect(find.text('Bereit für deine erste Rechnung?'), findsOneWidget);
+    expect(find.text('Offene Rechnungen'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
-    expect(find.text('Diesen Monat bezahlt'), findsOneWidget);
-    expect(find.text('Überfällig'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Diesen Monat bezahlt'), findsNothing);
 
-    // 2. Eine bezahlte Rechnung (aktueller Monat) + eine überfällige Rechnung anlegen.
+    // 2. Eine bezahlte Rechnung + eine überfällige Rechnung anlegen.
     final now = DateTime.now();
     await tester.runAsync(() async {
       final paidDraft = await deps.invoiceRepository.createDraft(
@@ -787,12 +791,131 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     expect(find.text('Bezahlt GmbH'), findsOneWidget);
     expect(find.text('Spät dran AG'), findsOneWidget);
     expect(find.textContaining('Überfällig · 5T'), findsOneWidget);
-    expect(find.text(const AppStrings(AppLanguage.de).monthYearLabel(now.year, now.month)), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('Zahlungsziel akzeptiert nur Ziffern, hat Schnellauswahl und iOS Fertig-Leiste schließt Tastatur',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetViewInsets();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(database: db);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: CompanyProfileScreen(deps: deps)),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Zahlungsziel (Tage)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    final paymentField = find.widgetWithText(TextFormField, 'Zahlungsziel (Tage)');
+    await tester.tap(paymentField);
+    await tester.pump();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+
+    await tester.enterText(paymentField, 'абв21xyz');
+    await tester.pump();
+    final editedField = tester.widget<TextFormField>(paymentField);
+    expect(editedField.controller?.text, '21');
+
+    // iOS Fertig-Leiste schließt die Tastatur (unfocus).
+    final editableText = tester.widget<EditableText>(
+      find.descendant(of: paymentField, matching: find.byType(EditableText)),
+    );
+    expect(editableText.focusNode.hasFocus, isTrue);
+    expect(find.text('Fertig'), findsOneWidget);
+    await tester.tap(find.text('Fertig'));
+    await tester.pump();
+    expect(editableText.focusNode.hasFocus, isFalse);
+
+    // Schnellauswahl-Chip setzt den Wert direkt und lässt Tastatur geschlossen.
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('30 Tage'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('30 Tage'));
+    await tester.pump();
+    expect(editedField.controller?.text, '30');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('ZoomablePdfPages unterstützt direktes Pinch-to-Zoom und Doppeltipp-Zoom',
+      (WidgetTester tester) async {
+    final transparentPng = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    );
+    final pages = [
+      PdfPreviewPageData(
+        image: MemoryImage(transparentPng),
+        width: 595,
+        height: 842,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ZoomablePdfPages(pages: pages),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final viewer = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer),
+    );
+    expect(viewer.minScale, 1.0);
+    expect(viewer.maxScale, 5.0);
+    final controller = viewer.transformationController!;
+    expect(controller.value.getMaxScaleOnAxis(), closeTo(1.0, 0.001));
+
+    // Doppeltipp zoomt auf 2.5x.
+    final center = tester.getCenter(find.byType(InteractiveViewer));
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(center);
+    await tester.pumpAndSettle();
+    expect(controller.value.getMaxScaleOnAxis(), closeTo(2.5, 0.01));
+
+    // Zweiter Doppeltipp setzt zurück auf 1.0x.
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(center);
+    await tester.pumpAndSettle();
+    expect(controller.value.getMaxScaleOnAxis(), closeTo(1.0, 0.01));
   });
 }

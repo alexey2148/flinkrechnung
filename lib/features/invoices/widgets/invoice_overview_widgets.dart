@@ -7,7 +7,7 @@ import '../../../core/ios_theme.dart';
 import '../../../core/money.dart';
 import '../../../data/models/invoice.dart';
 
-/// Compact rounded header icon button with an optional orange notification dot.
+/// Minimal borderless header icon button with an optional orange notification dot.
 class HeaderIconButton extends StatelessWidget {
   const HeaderIconButton({
     super.key,
@@ -25,69 +25,48 @@ class HeaderIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.1)
-                  : scheme.surfaceContainerHighest.withValues(alpha: 0.8),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              tooltip: tooltip,
-              onPressed: onPressed,
-              icon: Icon(icon, size: 20, color: scheme.primary),
-            ),
-          ),
-          if (showBadge)
-            Positioned(
-              right: 2,
-              top: 2,
-              child: Container(
-                width: 9,
-                height: 9,
-                decoration: BoxDecoration(
-                  color: IosDesignTheme.systemOrange,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: scheme.surface,
-                    width: 1.5,
-                  ),
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon: Icon(icon, size: 22, color: scheme.primary),
+        ),
+        if (showBadge)
+          Positioned(
+            right: 8,
+            top: 8,
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: IosDesignTheme.systemOrange,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: scheme.surface,
+                  width: 1.5,
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
 
-/// Modern banking-style summary hero card with open, monthly paid, and overdue KPIs.
+/// Ultra-minimal hero card displaying only open invoices total and total count.
 class InvoiceFinanceHeroCard extends StatelessWidget {
   const InvoiceFinanceHeroCard({
     super.key,
     required this.strings,
     required this.openTotalCents,
-    required this.paidThisMonthCents,
-    required this.overdueCount,
     required this.totalCount,
-    required this.onTapOverdue,
   });
 
   final AppStrings strings;
   final int openTotalCents;
-  final int paidThisMonthCents;
-  final int overdueCount;
   final int totalCount;
-  final VoidCallback onTapOverdue;
 
   @override
   Widget build(BuildContext context) {
@@ -105,153 +84,59 @@ class InvoiceFinanceHeroCard extends StatelessWidget {
         ? IosDesignTheme.heroBadgeBackground
         : scheme.surface.withValues(alpha: 0.72);
     final pillFg = isApple ? IosDesignTheme.heroForeground : scheme.onSurface;
-    final dividerColor = isApple
-        ? Colors.white.withValues(alpha: 0.18)
-        : scheme.onPrimaryContainer.withValues(alpha: 0.16);
 
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final content = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.openInvoicesLabel,
-                    style: TextStyle(
-                      color: fgMuted,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      MoneyFormatter.formatEuroCents(
-                        openTotalCents,
-                        language: lang,
-                      ),
-                      style: TextStyle(
-                        color: fg,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.9,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: pillBg,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Text(
-                strings.totalCount(totalCount),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                strings.openInvoicesLabel,
                 style: TextStyle(
-                  color: pillFg,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  color: fgMuted,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  MoneyFormatter.formatEuroCents(
+                    openTotalCents,
+                    language: lang,
+                  ),
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -1.0,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 16),
-        Divider(height: 1, thickness: 0.8, color: dividerColor),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.paidThisMonthLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: fgMuted,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    MoneyFormatter.formatEuroCents(
-                      paidThisMonthCents,
-                      language: lang,
-                    ),
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
+        const SizedBox(width: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: pillBg,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Text(
+            strings.totalCount(totalCount),
+            style: TextStyle(
+              color: pillFg,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(width: 12),
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: overdueCount > 0 ? onTapOverdue : null,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: overdueCount > 0
-                      ? IosDesignTheme.systemOrange.withValues(
-                          alpha: isApple ? 0.28 : 0.22,
-                        )
-                      : pillBg,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      strings.overdueLabel,
-                      style: TextStyle(
-                        color: overdueCount > 0
-                            ? (isApple
-                                ? Colors.white.withValues(alpha: 0.92)
-                                : IosDesignTheme.systemOrange)
-                            : fgMuted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      strings.overdueCountValue(overdueCount),
-                      style: TextStyle(
-                        color: overdueCount > 0
-                            ? (isApple
-                                ? Colors.white
-                                : IosDesignTheme.systemOrange)
-                            : pillFg,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ],
     );
@@ -263,14 +148,14 @@ class InvoiceFinanceHeroCard extends StatelessWidget {
       color: scheme.primaryContainer,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(20),
         child: content,
       ),
     );
   }
 }
 
-/// Friendly onboarding empty state when no invoices exist, or compact filter-empty state.
+/// Airy, unboxed onboarding empty state when no invoices exist, or compact filter-empty state.
 class EmptyInvoicesCard extends StatelessWidget {
   const EmptyInvoicesCard({
     super.key,
@@ -298,7 +183,7 @@ class EmptyInvoicesCard extends StatelessWidget {
             children: [
               Icon(
                 Icons.filter_list_off_rounded,
-                size: 38,
+                size: 36,
                 color: scheme.onSurfaceVariant,
               ),
               const SizedBox(height: 10),
@@ -317,100 +202,52 @@ class EmptyInvoicesCard extends StatelessWidget {
       );
     }
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-        child: Column(
-          children: [
-            Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Icon(
-                Icons.receipt_long_rounded,
-                size: 34,
-                color: scheme.primary,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              strings.emptyWelcomeTitle,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              strings.emptyWelcomeSubtitle,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onCreateFirst,
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: Text(strings.firstInvoiceButton),
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextButton.icon(
-              onPressed: onImportCsv,
-              icon: const Icon(Icons.file_upload_outlined, size: 18),
-              label: Text(strings.importCsvButton),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Section header grouping invoices by month with monthly total.
-class InvoiceMonthHeader extends StatelessWidget {
-  const InvoiceMonthHeader({
-    super.key,
-    required this.label,
-    required this.totalCents,
-    required this.language,
-  });
-
-  final String label;
-  final int totalCents;
-  final AppLanguage language;
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 52),
+      child: Column(
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: muted,
-              letterSpacing: 0.1,
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Icon(
+              Icons.receipt_long_rounded,
+              size: 30,
+              color: scheme.primary,
             ),
           ),
+          const SizedBox(height: 18),
           Text(
-            MoneyFormatter.formatEuroCents(totalCents, language: language),
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: muted,
-              fontFeatures: const [FontFeature.tabularFigures()],
+            strings.emptyWelcomeTitle,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            strings.emptyWelcomeSubtitle,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: onCreateFirst,
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: Text(strings.firstInvoiceButton),
             ),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: onImportCsv,
+            child: Text(strings.importCsvButton),
           ),
         ],
       ),
@@ -418,7 +255,7 @@ class InvoiceMonthHeader extends StatelessWidget {
   }
 }
 
-/// Banking-style invoice row card with status icon, overdue badge, swipe & long-press delete.
+/// Clean minimalist invoice row card with soft status icon, overdue badge, swipe & long-press delete.
 class InvoiceListTileCard extends StatelessWidget {
   const InvoiceListTileCard({
     super.key,
@@ -469,15 +306,15 @@ class InvoiceListTileCard extends StatelessWidget {
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           leading: Container(
-            width: 40,
-            height: 40,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
-              color: badgeColor.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
+              color: badgeColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(11),
             ),
             child: Icon(
               _statusIcon(isOverdue),
-              size: 20,
+              size: 18,
               color: badgeColor,
             ),
           ),

@@ -8,6 +8,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../core/app_strings.dart';
+import '../core/girocode_builder.dart';
 import '../core/invoice_calculator.dart';
 import '../core/money.dart';
 import '../core/pdf_style.dart';
@@ -433,6 +434,10 @@ class PdfInvoiceService {
           language: lang,
           baseStyle: baseStyle,
           smallMutedStyle: smallMutedStyle,
+          giroCodePayload: GiroCodeBuilder.buildForInvoice(
+            invoice: invoice,
+            profile: profile,
+          ),
         ),
       ],
       pw.SizedBox(height: 14),
@@ -932,9 +937,10 @@ class PdfInvoiceService {
     required AppLanguage language,
     required pw.TextStyle baseStyle,
     required pw.TextStyle smallMutedStyle,
+    String? giroCodePayload,
   }) {
     final isEn = language == AppLanguage.en;
-    return pw.Column(
+    final detailsColumn = pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         if (profile.effectiveAccountHolder.isNotEmpty)
@@ -948,6 +954,42 @@ class PdfInvoiceService {
           pw.Text('BIC: ${profile.bic.trim()}', style: baseStyle),
         if (profile.bankName.trim().isNotEmpty)
           pw.Text('Bank: ${profile.bankName.trim()}', style: baseStyle),
+      ],
+    );
+
+    if (giroCodePayload == null) {
+      return detailsColumn;
+    }
+
+    const mm = PdfPageFormat.mm;
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.center,
+      children: [
+        pw.Expanded(child: detailsColumn),
+        pw.SizedBox(width: 12),
+        pw.Text(
+          isEn ? 'SEPA QR' : 'GiroCode',
+          style: smallMutedStyle.copyWith(fontSize: 6.5),
+        ),
+        pw.SizedBox(width: 6),
+        pw.Container(
+          padding: const pw.EdgeInsets.all(1 * mm),
+          decoration: pw.BoxDecoration(
+            color: PdfColors.white,
+            border: pw.Border.all(color: PdfColors.grey300, width: 0.6),
+            borderRadius: pw.BorderRadius.circular(2),
+          ),
+          child: pw.BarcodeWidget(
+            barcode: pw.Barcode.qrCode(
+              errorCorrectLevel: pw.BarcodeQRCorrectionLevel.medium,
+            ),
+            data: giroCodePayload,
+            width: 12.5 * mm,
+            height: 12.5 * mm,
+            drawText: false,
+            color: PdfColors.black,
+          ),
+        ),
       ],
     );
   }

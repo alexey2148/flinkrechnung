@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -9,6 +10,7 @@ import '../../app/app_dependencies.dart';
 import '../../core/app_strings.dart';
 import '../../core/ios_theme.dart';
 import '../../core/pdf_style.dart';
+import '../../core/widgets/keyboard_done_bar.dart';
 import '../../data/models/company_profile.dart';
 import '../backup/backup_and_security_screen.dart';
 
@@ -52,6 +54,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
   bool _isSmallBusiness = false;
   bool _pricesIncludeVat = true;
   bool _includeYear = true;
+  bool _showGiroCode = true;
   int _defaultVatRate = 19;
   String? _logoPath;
   bool _pdfDesignEnabled = true;
@@ -122,6 +125,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
       _isSmallBusiness = p.isSmallBusiness;
       _pricesIncludeVat = p.pricesIncludeVat;
       _includeYear = p.includeYearInNumber;
+      _showGiroCode = p.showGiroCode;
       _defaultVatRate = p.defaultVatRatePercent;
       _logoPath = p.logoPath;
       _pdfDesignEnabled = p.pdfDesignEnabled;
@@ -154,6 +158,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
   }
 
   Future<void> _save() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
 
@@ -191,6 +196,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
         pdfTextColorHex: _pdfTextColorHex,
         pdfFooterPrimaryColorHex: _pdfFooterPrimaryHex,
         pdfFooterSecondaryColorHex: _pdfFooterSecondaryHex,
+        showGiroCode: _showGiroCode,
       );
       await widget.deps.companyRepository.saveProfile(profile);
       if (!mounted) return;
@@ -220,6 +226,9 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
       includeYearInNumber: _includeYear,
     ).formatInvoiceNumber(int.tryParse(_nextNrCtrl.text) ?? 1);
 
+    final isApple = IosDesignTheme.isApplePlatform(context);
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(s.profileTitle),
@@ -230,16 +239,24 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
           ),
         ],
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            10,
-            16,
-            IosDesignTheme.isApplePlatform(context) ? 128 : 24,
-          ),
-          children: [
+      body: Column(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    10,
+                    16,
+                    keyboardOpen ? 16 : (isApple ? 128 : 24),
+                  ),
+                  children: [
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -552,7 +569,17 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: _nextNrCtrl,
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: false,
+                      signed: false,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(6),
+                    ],
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       labelText: s.nextNumberField,
@@ -583,6 +610,12 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
             const SizedBox(height: 10),
             TextFormField(
               controller: _ibanCtrl,
+              autocorrect: false,
+              enableSuggestions: false,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 ]')),
+              ],
               decoration: const InputDecoration(
                 labelText: 'IBAN',
                 border: OutlineInputBorder(),
@@ -592,9 +625,15 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
             Row(
               children: [
                 Expanded(
-                  flex: 2,
+                  flex: 3,
                   child: TextFormField(
                     controller: _bicCtrl,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 ]')),
+                    ],
                     decoration: const InputDecoration(
                       labelText: 'BIC',
                       border: OutlineInputBorder(),
@@ -603,9 +642,21 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
+                  flex: 2,
                   child: TextFormField(
                     controller: _paymentDaysCtrl,
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: false,
+                      signed: false,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(3),
+                    ],
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) => setState(() {}),
+                    onFieldSubmitted: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     decoration: InputDecoration(
                       labelText: s.paymentDaysField,
                       border: const OutlineInputBorder(),
@@ -613,6 +664,32 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final days in const [7, 14, 30])
+                  ChoiceChip(
+                    selected: _paymentDaysCtrl.text.trim() == days.toString(),
+                    label: Text(s.paymentDaysPreset(days)),
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      setState(() {
+                        _paymentDaysCtrl.text = days.toString();
+                      });
+                    },
+                  ),
+              ],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _showGiroCode,
+              onChanged: (v) => setState(() => _showGiroCode = v),
+              title: Text(s.showGiroCodeSwitch),
+              subtitle: Text(s.showGiroCodeSubtitle),
             ),
             const SizedBox(height: 20),
             Text(s.letterTextsSection,
@@ -667,8 +744,14 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
               label: Text(s.saveProfileButton),
             ),
             const SizedBox(height: 24),
-          ],
-        ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (isApple && keyboardOpen)
+            KeyboardDoneBar(doneLabel: s.doneButton),
+        ],
       ),
     );
   }

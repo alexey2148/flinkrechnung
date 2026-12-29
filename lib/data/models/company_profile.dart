@@ -44,6 +44,7 @@ class CompanyProfile {
     this.pdfTextColorHex = PdfStyleOptions.defaultTextColorHex,
     this.pdfFooterPrimaryColorHex = PdfStyleOptions.defaultFooterPrimaryHex,
     this.pdfFooterSecondaryColorHex = PdfStyleOptions.defaultFooterSecondaryHex,
+    this.showGiroCode = true,
   });
 
   static const String defaultSmallBusinessNotice =
@@ -85,6 +86,7 @@ class CompanyProfile {
   final String pdfTextColorHex;
   final String pdfFooterPrimaryColorHex;
   final String pdfFooterSecondaryColorHex;
+  final bool showGiroCode;
 
   /// First footer line with company and owner name (e.g. `FlinkRechnung Inh. Max Mustermann`).
   String get footerCompanyLine {
@@ -194,6 +196,7 @@ class CompanyProfile {
     String? pdfTextColorHex,
     String? pdfFooterPrimaryColorHex,
     String? pdfFooterSecondaryColorHex,
+    bool? showGiroCode,
   }) {
     return CompanyProfile(
       id: id ?? this.id,
@@ -236,6 +239,7 @@ class CompanyProfile {
           pdfFooterPrimaryColorHex ?? this.pdfFooterPrimaryColorHex,
       pdfFooterSecondaryColorHex:
           pdfFooterSecondaryColorHex ?? this.pdfFooterSecondaryColorHex,
+      showGiroCode: showGiroCode ?? this.showGiroCode,
     );
   }
 
@@ -277,6 +281,7 @@ class CompanyProfile {
       'pdf_text_color_hex': pdfTextColorHex,
       'pdf_footer_primary_color_hex': pdfFooterPrimaryColorHex,
       'pdf_footer_secondary_color_hex': pdfFooterSecondaryColorHex,
+      'show_giro_code': showGiroCode ? 1 : 0,
     };
   }
 
@@ -327,6 +332,7 @@ class CompanyProfile {
       pdfFooterSecondaryColorHex:
           (map['pdf_footer_secondary_color_hex'] as String?) ??
               PdfStyleOptions.defaultFooterSecondaryHex,
+      showGiroCode: ((map['show_giro_code'] as int?) ?? 1) == 1,
     );
   }
 }

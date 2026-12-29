@@ -10,7 +10,7 @@ class AppDatabase {
     this.customPath,
   }) : _factory = factory ?? databaseFactory;
 
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 9;
   static const String databaseFileName = 'flinkrechnung.db';
 
   final DatabaseFactory _factory;
@@ -84,7 +84,8 @@ class AppDatabase {
         pdf_font_family TEXT NOT NULL DEFAULT 'rubik',
         pdf_text_color_hex TEXT NOT NULL DEFAULT '#646464',
         pdf_footer_primary_color_hex TEXT NOT NULL DEFAULT '#FF7814',
-        pdf_footer_secondary_color_hex TEXT NOT NULL DEFAULT '#5E60FF'
+        pdf_footer_secondary_color_hex TEXT NOT NULL DEFAULT '#5E60FF',
+        show_giro_code INTEGER NOT NULL DEFAULT 1
       )
     ''');
 
@@ -259,6 +260,11 @@ class AppDatabase {
       );
       await db.execute(
         'ALTER TABLE invoices ADD COLUMN prices_include_vat_snapshot INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    if (oldVersion < 9) {
+      await db.execute(
+        'ALTER TABLE company_profile ADD COLUMN show_giro_code INTEGER NOT NULL DEFAULT 1',
       );
     }
   }

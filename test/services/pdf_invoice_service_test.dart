@@ -440,4 +440,53 @@ void main() {
       expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
     }
   });
+
+  test('rendert PDF mit aktiviertem GiroCode größer als ohne GiroCode',
+      () async {
+    const baseProfile = CompanyProfile(
+      companyName: 'FlinkRechnung Musterstudio',
+      ownerName: 'Max Mustermann',
+      city: 'Musterstadt',
+      iban: 'DE89370400440532013000',
+      bic: 'COBADEFFXXX',
+      isSmallBusiness: true,
+    );
+
+    final invoice = Invoice(
+      id: 8,
+      invoiceNumber: 'RE-2026-0008',
+      clientNameSnapshot: 'Musterkunde GmbH',
+      isSmallBusinessSnapshot: true,
+      issueDate: DateTime(2026, 12, 29),
+      dueDate: DateTime(2027, 1, 12),
+      status: InvoiceStatus.finalized,
+      items: const [
+        InvoiceItem(
+          position: 1,
+          title: 'Beratung',
+          quantity: 2,
+          unit: 'Stunden',
+          unitPriceCents: 7500,
+          vatRatePercent: 0,
+        ),
+      ],
+      createdAt: DateTime(2026, 12, 29),
+      updatedAt: DateTime(2026, 12, 29),
+    );
+
+    final withQr = await pdfService.generateInvoicePdf(
+      invoice: invoice,
+      profile: baseProfile.copyWith(showGiroCode: true),
+      fonts: fontSet,
+    );
+    final withoutQr = await pdfService.generateInvoicePdf(
+      invoice: invoice,
+      profile: baseProfile.copyWith(showGiroCode: false),
+      fonts: fontSet,
+    );
+
+    expect(String.fromCharCodes(withQr.take(5)), '%PDF-');
+    expect(String.fromCharCodes(withoutQr.take(5)), '%PDF-');
+    expect(withQr.length, greaterThan(withoutQr.length));
+  });
 }

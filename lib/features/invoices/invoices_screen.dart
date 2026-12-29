@@ -16,29 +16,7 @@ import 'widgets/invoice_overview_widgets.dart';
 
 enum _InvoiceFilter { all, drafts, open, paid, creditNotes }
 
-sealed class _OverviewListEntry {
-  const _OverviewListEntry();
-}
-
-final class _MonthHeaderEntry extends _OverviewListEntry {
-  const _MonthHeaderEntry({
-    required this.year,
-    required this.month,
-    required this.totalCents,
-  });
-
-  final int year;
-  final int month;
-  final int totalCents;
-}
-
-final class _InvoiceRowEntry extends _OverviewListEntry {
-  const _InvoiceRowEntry(this.invoice);
-
-  final Invoice invoice;
-}
-
-/// Startseite im Modern-Banking-Look mit Finanz-KPIs, Suche, Filtern und Monatsgruppen.
+/// Ultra-minimalistische Startseite mit ruhiger Hero-Karte, Suche und klarer Rechnungsliste.
 class InvoicesScreen extends StatefulWidget {
   const InvoicesScreen({
     super.key,
@@ -95,14 +73,6 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     };
   }
 
-  int _countForFilter(_InvoiceFilter filter) {
-    var count = 0;
-    for (final inv in _invoices) {
-      if (_matchesFilter(inv, filter)) count++;
-    }
-    return count;
-  }
-
   List<Invoice> get _filteredInvoices {
     final query = _searchCtrl.text.trim().toLowerCase();
     return _invoices.where((inv) {
@@ -114,6 +84,18 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     }).toList();
   }
 
+  int get _openTotalCents {
+    var sum = 0;
+    for (final inv in _invoices) {
+      if (!inv.isCreditNote &&
+          (inv.status == InvoiceStatus.finalized ||
+              inv.status == InvoiceStatus.sent)) {
+        sum += inv.totals.grossTotalCents;
+      }
+    }
+    return sum;
+  }
+
   int _overdueDays(Invoice inv, DateTime today) {
     if (inv.isCreditNote) return 0;
     if (inv.status != InvoiceStatus.finalized &&
@@ -123,68 +105,6 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     final dueDay = DateTime(inv.dueDate.year, inv.dueDate.month, inv.dueDate.day);
     if (!dueDay.isBefore(today)) return 0;
     return today.difference(dueDay).inDays;
-  }
-
-  ({int openTotalCents, int paidThisMonthCents, int overdueCount})
-      _computeKpis(DateTime today) {
-    var openTotal = 0;
-    var paidMonth = 0;
-    var overdue = 0;
-    for (final inv in _invoices) {
-      if (!inv.isCreditNote &&
-          (inv.status == InvoiceStatus.finalized ||
-              inv.status == InvoiceStatus.sent)) {
-        openTotal += inv.totals.grossTotalCents;
-        if (_overdueDays(inv, today) > 0) overdue++;
-      }
-      if (!inv.isCreditNote &&
-          inv.status == InvoiceStatus.paid &&
-          inv.issueDate.year == today.year &&
-          inv.issueDate.month == today.month) {
-        paidMonth += inv.totals.grossTotalCents;
-      }
-    }
-    return (
-      openTotalCents: openTotal,
-      paidThisMonthCents: paidMonth,
-      overdueCount: overdue,
-    );
-  }
-
-  List<_OverviewListEntry> _buildGroupedEntries(List<Invoice> invoices) {
-    final groups = <({int year, int month}), List<Invoice>>{};
-    for (final inv in invoices) {
-      final key = (year: inv.issueDate.year, month: inv.issueDate.month);
-      groups.putIfAbsent(key, () => []).add(inv);
-    }
-
-    final sortedKeys = groups.keys.toList()
-      ..sort((a, b) {
-        final yearCmp = b.year.compareTo(a.year);
-        return yearCmp != 0 ? yearCmp : b.month.compareTo(a.month);
-      });
-
-    final entries = <_OverviewListEntry>[];
-    for (final key in sortedKeys) {
-      final list = groups[key]!;
-      var monthTotal = 0;
-      for (final inv in list) {
-        if (inv.status != InvoiceStatus.cancelled) {
-          monthTotal += inv.totals.grossTotalCents;
-        }
-      }
-      entries.add(
-        _MonthHeaderEntry(
-          year: key.year,
-          month: key.month,
-          totalCents: monthTotal,
-        ),
-      );
-      for (final inv in list) {
-        entries.add(_InvoiceRowEntry(inv));
-      }
-    }
-    return entries;
   }
 
   Future<void> _openNewInvoice() async {
@@ -270,14 +190,12 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   @override
   Widget build(BuildContext context) {
     final s = widget.deps.strings;
-    final lang = widget.deps.languageNotifier.value;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final kpis = _computeKpis(today);
     final filtered = _filteredInvoices;
-    final entries = _buildGroupedEntries(filtered);
     final isApple = IosDesignTheme.isApplePlatform(context);
-    final showFab = !_loading && _invoices.isNotEmpty;
+    final hasInvoices = _invoices.isNotEmpty;
+    final showFab = !_loading && hasInvoices;
 
     final fab = FloatingActionButton.extended(
       onPressed: _openNewInvoice,
@@ -300,7 +218,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             tooltip: s.csvBatchShort,
             onPressed: _openCsvImport,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
         ],
       ),
       floatingActionButton: !showFab
@@ -319,7 +237,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -348,64 +266,66 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                     ],
                     InvoiceFinanceHeroCard(
                       strings: s,
-                      openTotalCents: kpis.openTotalCents,
-                      paidThisMonthCents: kpis.paidThisMonthCents,
-                      overdueCount: kpis.overdueCount,
+                      openTotalCents: _openTotalCents,
                       totalCount: _invoices.length,
-                      onTapOverdue: () =>
-                          setState(() => _filter = _InvoiceFilter.open),
                     ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _searchCtrl,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                        hintText: s.searchInvoicesHint,
-                        suffixIcon: _searchCtrl.text.isEmpty
-                            ? null
-                            : IconButton(
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  setState(() {});
-                                },
-                                icon: const Icon(
-                                  Icons.cancel_rounded,
-                                  size: 18,
+                    if (!_loading && hasInvoices) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _searchCtrl,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                          hintText: s.searchInvoicesHint,
+                          suffixIcon: _searchCtrl.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    setState(() {});
+                                  },
+                                  icon: const Icon(
+                                    Icons.cancel_rounded,
+                                    size: 18,
+                                  ),
                                 ),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ShaderMask(
-                      blendMode: BlendMode.dstIn,
-                      shaderCallback: (bounds) => const LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        stops: [0.0, 0.92, 1.0],
-                        colors: [Colors.white, Colors.white, Colors.transparent],
-                      ).createShader(bounds),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.only(right: 16),
-                        child: Row(
-                          children: [
-                            _buildChip(_InvoiceFilter.all, s.filterAll),
-                            const SizedBox(width: 8),
-                            _buildChip(_InvoiceFilter.drafts, s.filterDrafts),
-                            const SizedBox(width: 8),
-                            _buildChip(_InvoiceFilter.open, s.filterOpen),
-                            const SizedBox(width: 8),
-                            _buildChip(_InvoiceFilter.paid, s.filterPaid),
-                            const SizedBox(width: 8),
-                            _buildChip(
-                              _InvoiceFilter.creditNotes,
-                              s.filterCreditNotes,
-                            ),
-                          ],
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (bounds) => const LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          stops: [0.0, 0.92, 1.0],
+                          colors: [
+                            Colors.white,
+                            Colors.white,
+                            Colors.transparent,
+                          ],
+                        ).createShader(bounds),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.only(right: 16),
+                          child: Row(
+                            children: [
+                              _buildChip(_InvoiceFilter.all, s.filterAll),
+                              const SizedBox(width: 8),
+                              _buildChip(_InvoiceFilter.drafts, s.filterDrafts),
+                              const SizedBox(width: 8),
+                              _buildChip(_InvoiceFilter.open, s.filterOpen),
+                              const SizedBox(width: 8),
+                              _buildChip(_InvoiceFilter.paid, s.filterPaid),
+                              const SizedBox(width: 8),
+                              _buildChip(
+                                _InvoiceFilter.creditNotes,
+                                s.filterCreditNotes,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -428,35 +348,24 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                       ? SliverToBoxAdapter(
                           child: EmptyInvoicesCard(
                             strings: s,
-                            hasAnyInvoices: _invoices.isNotEmpty,
+                            hasAnyInvoices: hasInvoices,
                             onCreateFirst: _openNewInvoice,
                             onImportCsv: _openCsvImport,
                             onResetFilters: _resetFilters,
                           ),
                         )
                       : SliverList.builder(
-                          itemCount: entries.length,
+                          itemCount: filtered.length,
                           itemBuilder: (context, index) {
-                            final entry = entries[index];
-                            return switch (entry) {
-                              _MonthHeaderEntry() => InvoiceMonthHeader(
-                                  label: s.monthYearLabel(
-                                    entry.year,
-                                    entry.month,
-                                  ),
-                                  totalCents: entry.totalCents,
-                                  language: lang,
-                                ),
-                              _InvoiceRowEntry() => InvoiceListTileCard(
-                                  invoice: entry.invoice,
-                                  strings: s,
-                                  overdueDays:
-                                      _overdueDays(entry.invoice, today),
-                                  onTap: () => _openInvoice(entry.invoice),
-                                  onConfirmDelete: () =>
-                                      _confirmAndDeleteInvoice(entry.invoice),
-                                ),
-                            };
+                            final inv = filtered[index];
+                            return InvoiceListTileCard(
+                              invoice: inv,
+                              strings: s,
+                              overdueDays: _overdueDays(inv, today),
+                              onTap: () => _openInvoice(inv),
+                              onConfirmDelete: () =>
+                                  _confirmAndDeleteInvoice(inv),
+                            );
                           },
                         ),
             ),
@@ -467,11 +376,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   }
 
   Widget _buildChip(_InvoiceFilter value, String label) {
-    final count = _countForFilter(value);
-    final text = count > 0 ? '$label · $count' : label;
     return ChoiceChip(
       selected: _filter == value,
-      label: Text(text),
+      label: Text(label),
       visualDensity: VisualDensity.compact,
       onSelected: (_) => setState(() => _filter = value),
     );

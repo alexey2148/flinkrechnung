@@ -42,6 +42,7 @@ class AppStrings {
         'Please unlock FlinkRechnung to access your data.',
       );
   String get unlockButton => tr('Entsperren', 'Unlock');
+  String get doneButton => tr('Fertig', 'Done');
 
   // Invoice list
   String get openInvoicesLabel => tr('Offene Rechnungen', 'Open invoices');
@@ -435,6 +436,15 @@ class AppStrings {
       tr('Bankverbindung & Zahlungsziel', 'Bank Details & Payment Terms');
   String get accountHolderField => tr('Kontoinhaber/in', 'Account holder');
   String get paymentDaysField => tr('Zahlungsziel (Tage)', 'Payment days');
+  String paymentDaysPreset(int days) => tr('$days Tage', '$days days');
+  String get showGiroCodeSwitch => tr(
+        'GiroCode (SEPA-QR) im PDF anzeigen',
+        'Show GiroCode (SEPA QR) on PDF',
+      );
+  String get showGiroCodeSubtitle => tr(
+        'Ermöglicht Kunden das direkte Bezahlen per Banking-App (erfordert IBAN).',
+        'Lets clients pay directly via their banking app (requires IBAN).',
+      );
   String get letterTextsSection =>
       tr('Standard-Brieftexte im PDF', 'Default PDF Letter Texts');
   String get closingBeforeGreetingField =>
