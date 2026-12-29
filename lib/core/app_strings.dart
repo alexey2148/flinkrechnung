@@ -445,6 +445,18 @@ class AppStrings {
         'Ermöglicht Kunden das direkte Bezahlen per Banking-App (erfordert IBAN).',
         'Lets clients pay directly via their banking app (requires IBAN).',
       );
+  String get giroCodeStatusReady => tr(
+        'GiroCode aktiv – erscheint automatisch auf neuen & offenen Rechnungen.',
+        'GiroCode active – shown automatically on invoices.',
+      );
+  String get giroCodeStatusInvalidIban => tr(
+        'Für den GiroCode bitte eine vollständige IBAN eintragen (z. B. DE…).',
+        'Please enter a complete IBAN (e.g. DE…) to enable GiroCode.',
+      );
+  String get giroCodeStatusMissingRecipient => tr(
+        'Bitte Kontoinhaber, Inhaber oder Firmenname eintragen.',
+        'Please enter account holder, owner, or company name.',
+      );
   String get letterTextsSection =>
       tr('Standard-Brieftexte im PDF', 'Default PDF Letter Texts');
   String get closingBeforeGreetingField =>

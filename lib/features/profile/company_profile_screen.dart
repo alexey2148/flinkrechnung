@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../app/app_dependencies.dart';
 import '../../core/app_strings.dart';
+import '../../core/girocode_builder.dart';
 import '../../core/ios_theme.dart';
 import '../../core/pdf_style.dart';
 import '../../core/widgets/keyboard_done_bar.dart';
@@ -602,6 +603,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
             const SizedBox(height: 8),
             TextFormField(
               controller: _accountHolderCtrl,
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: s.accountHolderField,
                 border: const OutlineInputBorder(),
@@ -614,8 +616,9 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
               enableSuggestions: false,
               textCapitalization: TextCapitalization.characters,
               inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 ]')),
+                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 \-]' )),
               ],
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 labelText: 'IBAN',
                 border: OutlineInputBorder(),
@@ -691,6 +694,59 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
               title: Text(s.showGiroCodeSwitch),
               subtitle: Text(s.showGiroCodeSubtitle),
             ),
+            if (_showGiroCode) ...[
+              Builder(
+                builder: (context) {
+                  final effectiveRecipient =
+                      _accountHolderCtrl.text.trim().isNotEmpty
+                          ? _accountHolderCtrl.text.trim()
+                          : (_ownerNameCtrl.text.trim().isNotEmpty
+                              ? _ownerNameCtrl.text.trim()
+                              : _companyNameCtrl.text.trim());
+                  final readiness = GiroCodeBuilder.checkReadiness(
+                    enabled: _showGiroCode,
+                    recipientName: effectiveRecipient,
+                    iban: _ibanCtrl.text,
+                  );
+                  final isReady = readiness == GiroCodeReadiness.ready;
+                  final color = isReady
+                      ? IosDesignTheme.systemGreen
+                      : IosDesignTheme.systemOrange;
+                  final message = switch (readiness) {
+                    GiroCodeReadiness.ready => s.giroCodeStatusReady,
+                    GiroCodeReadiness.invalidIban => s.giroCodeStatusInvalidIban,
+                    GiroCodeReadiness.missingRecipient =>
+                      s.giroCodeStatusMissingRecipient,
+                    GiroCodeReadiness.disabled => '',
+                  };
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          isReady
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.warning_amber_rounded,
+                          size: 16,
+                          color: color,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            message,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: color),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 20),
             Text(s.letterTextsSection,
                 style: Theme.of(context).textTheme.titleMedium),

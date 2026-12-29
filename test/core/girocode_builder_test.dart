@@ -150,5 +150,43 @@ void main() {
       ),
       isNull,
     );
+
+    // Bindestriche und geschützte Leerzeichen in IBAN werden bereinigt.
+    expect(
+      GiroCodeBuilder.normalizeIban('de89-3704\u00A00044-0532-0130-00'),
+      'DE89370400440532013000',
+    );
+    expect(
+      GiroCodeBuilder.checkReadiness(
+        enabled: true,
+        recipientName: 'Max Mustermann',
+        iban: 'DE89-3704-0044-0532-0130-00',
+      ),
+      GiroCodeReadiness.ready,
+    );
+    expect(
+      GiroCodeBuilder.checkReadiness(
+        enabled: true,
+        recipientName: 'Max Mustermann',
+        iban: '1234',
+      ),
+      GiroCodeReadiness.invalidIban,
+    );
+    expect(
+      GiroCodeBuilder.checkReadiness(
+        enabled: true,
+        recipientName: '   ',
+        iban: 'DE89370400440532013000',
+      ),
+      GiroCodeReadiness.missingRecipient,
+    );
+    expect(
+      GiroCodeBuilder.checkReadiness(
+        enabled: false,
+        recipientName: '',
+        iban: '',
+      ),
+      GiroCodeReadiness.disabled,
+    );
   });
 }

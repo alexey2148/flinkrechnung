@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:flinkrechnung/app/app_dependencies.dart';
 import 'package:flinkrechnung/core/app_strings.dart';
 import 'package:flinkrechnung/core/ios_theme.dart';
 import 'package:flinkrechnung/data/database/app_database.dart';
+import 'package:flinkrechnung/data/models/company_profile.dart';
 import 'package:flinkrechnung/data/models/invoice.dart';
 import 'package:flinkrechnung/data/models/invoice_item.dart';
 import 'package:flinkrechnung/data/models/service_template.dart';
@@ -918,4 +920,210 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.value.getMaxScaleOnAxis(), closeTo(1.0, 0.01));
   });
+
+  testWidgets('iOS-End-to-End: Profil-Status und InvoicePdfScreen sendet PDF mit GiroCode-Vektoren an iOS-Renderer',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    const printingChannel = MethodChannel('net.nfet.printing');
+    final capturedPdfs = <Uint8List>[];
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(printingChannel, (MethodCall call) async {
+      if (call.method == 'printingInfo') {
+        return <String, Object?>{
+          'directPrint': false,
+          'dynamicLayout': false,
+          'canPrint': false,
+          'canConvertHtml': false,
+          'canShare': false,
+          'canRaster': true,
+        };
+      }
+      if (call.method == 'rasterPdf') {
+        final args = Map<Object?, Object?>.from(call.arguments as Map);
+        final doc = args['doc'];
+        if (doc is Uint8List) {
+          capturedPdfs.add(doc);
+        }
+        return null;
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(printingChannel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    int countPdfRects(Uint8List pdfBytes) {
+      var rectCount = 0;
+      final streamMarker = ascii.encode('stream');
+      final endStreamMarker = ascii.encode('endstream');
+      var offset = 0;
+
+      while (offset < pdfBytes.length) {
+        final start = _findBytes(pdfBytes, streamMarker, offset);
+        if (start == -1) break;
+        var dataStart = start + streamMarker.length;
+        if (dataStart < pdfBytes.length && pdfBytes[dataStart] == 0x0D) {
+          dataStart++;
+        }
+        if (dataStart < pdfBytes.length && pdfBytes[dataStart] == 0x0A) {
+          dataStart++;
+        }
+        final end = _findBytes(pdfBytes, endStreamMarker, dataStart);
+        if (end == -1) break;
+        var dataEnd = end;
+        while (dataEnd > dataStart &&
+            (pdfBytes[dataEnd - 1] == 0x0A || pdfBytes[dataEnd - 1] == 0x0D)) {
+          dataEnd--;
+        }
+        try {
+          final decoded = zlib.decode(pdfBytes.sublist(dataStart, dataEnd));
+          rectCount += RegExp(r'\bre\b').allMatches(latin1.decode(decoded)).length;
+        } on FormatException {
+          // Non-FlateDecode stream.
+        }
+        offset = end + endStreamMarker.length;
+      }
+      return rectCount;
+    }
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    late int invoiceId;
+
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(database: db);
+      await deps.companyRepository.saveProfile(
+        const CompanyProfile(
+          companyName: 'FlinkRechnung Musterstudio',
+          ownerName: 'Max Mustermann',
+          city: 'Musterstadt',
+          iban: '',
+          showGiroCode: true,
+        ),
+      );
+    });
+
+    // 1. Live-Hinweis im Profil: ohne IBAN erscheint Warnung, mit IBAN grüner Aktiv-Status.
+    await tester.pumpWidget(
+      MaterialApp(home: CompanyProfileScreen(deps: deps)),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('GiroCode (SEPA-QR) im PDF anzeigen'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Für den GiroCode bitte eine vollständige IBAN eintragen (z. B. DE…).'),
+      findsOneWidget,
+    );
+
+    await tester.scrollUntilVisible(
+      find.text('IBAN'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    final ibanField = find.widgetWithText(TextFormField, 'IBAN');
+    await tester.enterText(ibanField, 'DE89-3704-0044-0532-0130-00');
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('GiroCode aktiv – erscheint automatisch auf neuen & offenen Rechnungen.'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.text('GiroCode aktiv – erscheint automatisch auf neuen & offenen Rechnungen.'),
+      findsOneWidget,
+    );
+
+    // 2. End-to-End: Rechnung mit IBAN & showGiroCode=true in InvoicePdfScreen öffnen.
+    await tester.runAsync(() async {
+      await deps.companyRepository.saveProfile(
+        const CompanyProfile(
+          companyName: 'FlinkRechnung Musterstudio',
+          ownerName: 'Max Mustermann',
+          city: 'Musterstadt',
+          iban: 'DE89-3704-0044-0532-0130-00',
+          bic: 'COBADEFFXXX',
+          showGiroCode: true,
+        ),
+      );
+      final now = DateTime(2026, 12, 29);
+      final draft = await deps.invoiceRepository.createDraft(
+        Invoice(
+          clientNameSnapshot: 'Musterkunde GmbH',
+          issueDate: now,
+          dueDate: now.add(const Duration(days: 14)),
+          items: const [
+            InvoiceItem(title: 'Beratung', quantity: 2, unitPriceCents: 7500),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final finalized = await deps.invoiceRepository.finalizeInvoice(draft.id!);
+      invoiceId = finalized.id!;
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: InvoicePdfScreen(deps: deps, invoiceId: invoiceId)),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
+    await tester.pump();
+
+    expect(capturedPdfs, isNotEmpty);
+    final withQrPdf = capturedPdfs.last;
+    expect(String.fromCharCodes(withQrPdf.take(5)), '%PDF-');
+
+    // Vergleichs-PDF ohne GiroCode über denselben Service erzeugen.
+    late Uint8List withoutQrPdf;
+    await tester.runAsync(() async {
+      final inv = (await deps.invoiceRepository.getById(invoiceId))!;
+      final prof = (await deps.companyRepository.getProfile()).copyWith(
+        showGiroCode: false,
+      );
+      withoutQrPdf = await deps.pdfInvoiceService.generateInvoicePdf(
+        invoice: inv,
+        profile: prof,
+      );
+    });
+
+    expect(
+      countPdfRects(withQrPdf) - countPdfRects(withoutQrPdf),
+      greaterThan(250),
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+}
+
+int _findBytes(List<int> haystack, List<int> needle, int start) {
+  final limit = haystack.length - needle.length;
+  for (var i = start; i <= limit; i++) {
+    var matched = true;
+    for (var j = 0; j < needle.length; j++) {
+      if (haystack[i + j] != needle[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return i;
+  }
+  return -1;
 }

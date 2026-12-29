@@ -4,6 +4,14 @@ import '../core/app_strings.dart';
 import '../data/models/company_profile.dart';
 import '../data/models/invoice.dart';
 
+/// Readiness state for displaying a GiroCode (SEPA QR) on invoice PDFs.
+enum GiroCodeReadiness {
+  ready,
+  disabled,
+  missingRecipient,
+  invalidIban,
+}
+
 /// Builds official EPC069-12 v002 GiroCode (SEPA QR) payloads for European
 /// banking apps (Sparkasse, VR/Volksbank, ING, DKB, N26, Commerzbank, etc.).
 class GiroCodeBuilder {
@@ -16,7 +24,29 @@ class GiroCodeBuilder {
 
   static final RegExp _ibanRegex = RegExp(r'^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$');
   static final RegExp _bicRegex = RegExp(r'^[A-Z0-9]{8}([A-Z0-9]{3})?$');
+  static final RegExp _ibanNoiseRegex = RegExp(r'[\s\-\u00A0]+');
   static final RegExp _whitespaceRegex = RegExp(r'\s+');
+
+  /// Normalizes an IBAN by stripping spaces, non-breaking spaces, and hyphens.
+  static String normalizeIban(String rawIban) {
+    return rawIban.replaceAll(_ibanNoiseRegex, '').toUpperCase();
+  }
+
+  /// Checks whether profile bank details are sufficient to generate a GiroCode.
+  static GiroCodeReadiness checkReadiness({
+    required bool enabled,
+    required String recipientName,
+    required String iban,
+  }) {
+    if (!enabled) return GiroCodeReadiness.disabled;
+    if (_collapseSingleLine(recipientName).isEmpty) {
+      return GiroCodeReadiness.missingRecipient;
+    }
+    if (!_ibanRegex.hasMatch(normalizeIban(iban))) {
+      return GiroCodeReadiness.invalidIban;
+    }
+    return GiroCodeReadiness.ready;
+  }
 
   /// Generates an EPC069-12 v002 payload or returns `null` if required inputs
   /// are missing or invalid.
@@ -27,7 +57,7 @@ class GiroCodeBuilder {
     required int amountCents,
     required String remittanceText,
   }) {
-    final cleanIban = iban.replaceAll(_whitespaceRegex, '').toUpperCase();
+    final cleanIban = normalizeIban(iban);
     if (!_ibanRegex.hasMatch(cleanIban)) return null;
 
     final cleanRecipient = _truncateChars(
@@ -41,7 +71,7 @@ class GiroCodeBuilder {
     final cents = amountCents % 100;
     final amountStr = 'EUR$euros.${cents.toString().padLeft(2, '0')}';
 
-    final rawBic = bic.replaceAll(_whitespaceRegex, '').toUpperCase();
+    final rawBic = bic.replaceAll(_ibanNoiseRegex, '').toUpperCase();
     final cleanBic = _bicRegex.hasMatch(rawBic) ? rawBic : '';
 
     var cleanRemittance = _truncateChars(

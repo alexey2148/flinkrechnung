@@ -489,4 +489,132 @@ void main() {
     expect(String.fromCharCodes(withoutQr.take(5)), '%PDF-');
     expect(withQr.length, greaterThan(withoutQr.length));
   });
+
+  test('GiroCode-QR-Vektoren werden im PDF-Stream tatsächlich gezeichnet (Umlaute, Bindestrich-IBAN & Mehrseiter)',
+      () async {
+    int countPdfRectangles(List<int> pdfBytes) {
+      var rectCount = 0;
+      final streamMarker = ascii.encode('stream');
+      final endStreamMarker = ascii.encode('endstream');
+      var offset = 0;
+
+      while (offset < pdfBytes.length) {
+        final start = _findBytes(pdfBytes, streamMarker, offset);
+        if (start == -1) break;
+        var dataStart = start + streamMarker.length;
+        if (dataStart < pdfBytes.length && pdfBytes[dataStart] == 0x0D) {
+          dataStart++;
+        }
+        if (dataStart < pdfBytes.length && pdfBytes[dataStart] == 0x0A) {
+          dataStart++;
+        }
+        final end = _findBytes(pdfBytes, endStreamMarker, dataStart);
+        if (end == -1) break;
+        var dataEnd = end;
+        while (dataEnd > dataStart &&
+            (pdfBytes[dataEnd - 1] == 0x0A || pdfBytes[dataEnd - 1] == 0x0D)) {
+          dataEnd--;
+        }
+        try {
+          final decoded = zlib.decode(pdfBytes.sublist(dataStart, dataEnd));
+          final text = latin1.decode(decoded);
+          rectCount += RegExp(r'\bre\b').allMatches(text).length;
+        } on FormatException {
+          // Non-FlateDecode stream (e.g. font/binary), skip.
+        }
+        offset = end + endStreamMarker.length;
+      }
+      return rectCount;
+    }
+
+    const baseProfile = CompanyProfile(
+      companyName: 'Büro Müller & Söhne',
+      ownerName: 'Jürgen Müller',
+      city: 'München',
+      iban: 'DE89-3704-0044-0532-0130-00',
+      bic: 'COBADEFFXXX',
+      isSmallBusiness: true,
+    );
+
+    final invoice = Invoice(
+      id: 9,
+      invoiceNumber: 'RE-2026-0009',
+      clientNameSnapshot: 'Schäfer GmbH',
+      isSmallBusinessSnapshot: true,
+      issueDate: DateTime(2026, 12, 29),
+      dueDate: DateTime(2027, 1, 12),
+      status: InvoiceStatus.finalized,
+      items: const [
+        InvoiceItem(
+          position: 1,
+          title: 'Prüfung & Beratung',
+          quantity: 3,
+          unit: 'Stunden',
+          unitPriceCents: 6500,
+          vatRatePercent: 0,
+        ),
+      ],
+      createdAt: DateTime(2026, 12, 29),
+      updatedAt: DateTime(2026, 12, 29),
+    );
+
+    final withQr = await pdfService.generateInvoicePdf(
+      invoice: invoice,
+      profile: baseProfile.copyWith(showGiroCode: true),
+      fonts: fontSet,
+    );
+    final withoutQr = await pdfService.generateInvoicePdf(
+      invoice: invoice,
+      profile: baseProfile.copyWith(showGiroCode: false),
+      fonts: fontSet,
+    );
+
+    final rectsWithQr = countPdfRectangles(withQr);
+    final rectsWithoutQr = countPdfRectangles(withoutQr);
+    expect(rectsWithQr - rectsWithoutQr, greaterThan(250));
+
+    // Auch auf mehrseitigen Rechnungen (>15 Positionen) müssen die QR-Module gezeichnet werden.
+    final multiPageInvoice = invoice.copyWith(
+      items: List<InvoiceItem>.generate(
+        18,
+        (i) => InvoiceItem(
+          position: i + 1,
+          title: 'Position ${i + 1}: Ausführliche Leistungsbeschreibung',
+          quantity: 1,
+          unit: 'Std.',
+          unitPriceCents: 5000,
+          vatRatePercent: 0,
+        ),
+      ),
+    );
+    final multiWithQr = await pdfService.generateInvoicePdf(
+      invoice: multiPageInvoice,
+      profile: baseProfile.copyWith(showGiroCode: true),
+      fonts: fontSet,
+    );
+    final multiWithoutQr = await pdfService.generateInvoicePdf(
+      invoice: multiPageInvoice,
+      profile: baseProfile.copyWith(showGiroCode: false),
+      fonts: fontSet,
+    );
+    expect(
+      countPdfRectangles(multiWithQr) - countPdfRectangles(multiWithoutQr),
+      greaterThan(250),
+    );
+  });
+}
+
+int _findBytes(List<int> haystack, List<int> needle, int start) {
+  final limit = haystack.length - needle.length;
+  for (var i = start; i <= limit; i++) {
+    var matched = true;
+    for (var j = 0; j < needle.length; j++) {
+      if (haystack[i + j] != needle[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return i;
+  }
+  return -1;
 }
