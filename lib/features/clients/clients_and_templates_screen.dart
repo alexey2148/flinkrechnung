@@ -100,7 +100,12 @@ class _ClientsAndTemplatesScreenState extends State<ClientsAndTemplatesScreen> {
         title: Text(s.clientsTemplatesTitle),
       ),
       floatingActionButton: isApple
-          ? Padding(padding: const EdgeInsets.only(bottom: 76), child: fab)
+          ? Padding(
+              padding: EdgeInsets.only(
+                bottom: IosDesignTheme.fabBottomPadding(context),
+              ),
+              child: fab,
+            )
           : fab,
       body: Column(
         children: [
@@ -147,7 +152,12 @@ class _ClientsAndTemplatesScreenState extends State<ClientsAndTemplatesScreen> {
     }
     final isApple = IosDesignTheme.isApplePlatform(context);
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(16, 4, 16, isApple ? 160 : 88),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        4,
+        16,
+        isApple ? IosDesignTheme.fabBottomPadding(context) + 84 : 88,
+      ),
       itemCount: _clients.length,
       itemBuilder: (context, index) {
         final client = _clients[index];
@@ -190,7 +200,12 @@ class _ClientsAndTemplatesScreenState extends State<ClientsAndTemplatesScreen> {
     }
     final isApple = IosDesignTheme.isApplePlatform(context);
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(16, 4, 16, isApple ? 160 : 88),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        4,
+        16,
+        isApple ? IosDesignTheme.fabBottomPadding(context) + 84 : 88,
+      ),
       itemCount: _templates.length,
       itemBuilder: (context, index) {
         final template = _templates[index];

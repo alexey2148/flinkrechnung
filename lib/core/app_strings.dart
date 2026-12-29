@@ -45,24 +45,75 @@ class AppStrings {
 
   // Invoice list
   String get openInvoicesLabel => tr('Offene Rechnungen', 'Open invoices');
+  String get paidThisMonthLabel =>
+      tr('Diesen Monat bezahlt', 'Paid this month');
+  String get overdueLabel => tr('Überfällig', 'Overdue');
+  String overdueCountValue(int count) =>
+      count == 0 ? tr('Keine', 'None') : '$count';
+  String overdueShortBadge(int days) => days <= 1
+      ? tr('Überfällig', 'Overdue')
+      : tr('Überfällig · ${days}T', 'Overdue · ${days}d');
   String totalCount(int count) => tr('$count gesamt', '$count total');
   String get searchInvoicesHint => tr(
-        'Nach Kunde oder Rechnungsnr. suchen…',
-        'Search by client or invoice no.…',
+        'Kunde oder Nr. suchen…',
+        'Search client or no.…',
       );
   String get filterAll => tr('Alle', 'All');
   String get filterDrafts => tr('Entwürfe', 'Drafts');
   String get filterOpen => tr('Offen', 'Open');
   String get filterPaid => tr('Bezahlt', 'Paid');
   String get filterCreditNotes => tr('Gutschriften', 'Credit Notes');
-  String get noInvoicesTitle => tr(
-        'Noch keine Rechnungen in dieser Ansicht.',
-        'No invoices in this view yet.',
+  String get emptyWelcomeTitle => tr(
+        'Bereit für deine erste Rechnung?',
+        'Ready for your first invoice?',
       );
+  String get emptyWelcomeSubtitle => tr(
+        'Erstelle in unter 30 Sekunden eine fertige PDF-Rechnung.',
+        'Create a ready-to-send PDF invoice in under 30 seconds.',
+      );
+  String get noInvoicesTitle => tr(
+        'Keine Belege für diesen Filter gefunden.',
+        'No documents match this filter.',
+      );
+  String get resetFiltersButton =>
+      tr('Filter zurücksetzen', 'Reset filters');
   String get firstInvoiceButton => tr('Erste Rechnung', 'First invoice');
   String get importCsvButton => tr('CSV importieren', 'Import CSV');
   String get newInvoice => tr('Neue Rechnung', 'New invoice');
   String get csvBatchShort => tr('CSV-Serie', 'CSV Batch');
+  String monthYearLabel(int year, int month) {
+    const monthsDe = [
+      'Januar',
+      'Februar',
+      'März',
+      'April',
+      'Mai',
+      'Juni',
+      'Juli',
+      'August',
+      'September',
+      'Oktober',
+      'November',
+      'Dezember',
+    ];
+    const monthsEn = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final idx = (month - 1).clamp(0, 11);
+    final name = isEn ? monthsEn[idx] : monthsDe[idx];
+    return '$name $year';
+  }
   String get backupRecommended => tr('Backup empfohlen', 'Backup recommended');
   String backupReminderSubtitle(int count) => tr(
         '$count neue finalisierte Rechnungen seit dem letzten Backup.',

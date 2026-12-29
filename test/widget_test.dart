@@ -652,4 +652,147 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() => db.close());
   });
+
+  testWidgets('iOS FAB überlappt auf Face-ID-iPhone nicht mit LiquidGlassTabBar',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetViewPadding();
+      tester.view.resetPadding();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: _FakeAppLockService(resultOnAuthenticate: true),
+      );
+      final now = DateTime.now();
+      await deps.invoiceRepository.createDraft(
+        Invoice(
+          clientNameSnapshot: 'Musterkunde',
+          issueDate: now,
+          dueDate: now.add(const Duration(days: 14)),
+          items: const [
+            InvoiceItem(title: 'Leistung', quantity: 1, unitPriceCents: 3500),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    });
+
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    final tabBarRect = tester.getRect(find.byType(LiquidGlassTabBar));
+    final invoiceFabRect = tester.getRect(find.byType(FloatingActionButton));
+    expect(invoiceFabRect.bottom, lessThanOrEqualTo(tabBarRect.top - 12));
+
+    await tester.tap(find.text('Kunden'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    final clientsFabRect = tester.getRect(find.byType(FloatingActionButton));
+    expect(clientsFabRect.bottom, lessThanOrEqualTo(tabBarRect.top - 12));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('Modern-Banking-Startseite zeigt Onboarding, KPIs, Monatsgruppen und Überfällig-Badge',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: _FakeAppLockService(resultOnAuthenticate: true),
+      );
+    });
+
+    // 1. Leerer Zustand: einladende Karte, kein doppelter FAB.
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bereit für deine erste Rechnung?'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.text('Diesen Monat bezahlt'), findsOneWidget);
+    expect(find.text('Überfällig'), findsOneWidget);
+
+    // 2. Eine bezahlte Rechnung (aktueller Monat) + eine überfällige Rechnung anlegen.
+    final now = DateTime.now();
+    await tester.runAsync(() async {
+      final paidDraft = await deps.invoiceRepository.createDraft(
+        Invoice(
+          clientNameSnapshot: 'Bezahlt GmbH',
+          issueDate: now,
+          dueDate: now.add(const Duration(days: 7)),
+          items: const [
+            InvoiceItem(title: 'Design', quantity: 1, unitPriceCents: 10000),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final paidFinal = await deps.invoiceRepository.finalizeInvoice(paidDraft.id!);
+      await deps.invoiceRepository.updateStatus(paidFinal.id!, InvoiceStatus.paid);
+
+      final overdueDate = now.subtract(const Duration(days: 5));
+      final overdueDraft = await deps.invoiceRepository.createDraft(
+        Invoice(
+          clientNameSnapshot: 'Spät dran AG',
+          issueDate: overdueDate,
+          dueDate: overdueDate,
+          items: const [
+            InvoiceItem(title: 'Beratung', quantity: 1, unitPriceCents: 5000),
+          ],
+          createdAt: overdueDate,
+          updatedAt: overdueDate,
+        ),
+      );
+      await deps.invoiceRepository.finalizeInvoice(overdueDraft.id!);
+    });
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.text('Bezahlt GmbH'), findsOneWidget);
+    expect(find.text('Spät dran AG'), findsOneWidget);
+    expect(find.textContaining('Überfällig · 5T'), findsOneWidget);
+    expect(find.text(const AppStrings(AppLanguage.de).monthYearLabel(now.year, now.month)), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
 }

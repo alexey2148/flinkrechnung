@@ -20,6 +20,20 @@ class IosDesignTheme {
   static Color get heroForegroundMuted => Colors.white.withValues(alpha: 0.84);
   static Color get heroBadgeBackground => Colors.white.withValues(alpha: 0.2);
 
+  // Floating LiquidGlassTabBar layout constants
+  static const double tabBarHeight = 64;
+  static const double tabBarMinBottomMargin = 12;
+
+  /// Extra bottom offset for a nested Scaffold FAB so it floats cleanly above
+  /// [LiquidGlassTabBar] on both Home-button and Face ID iPhones.
+  static double fabBottomPadding(BuildContext context) {
+    final inheritedBottom = MediaQuery.paddingOf(context).bottom;
+    const minTabBarHeight = tabBarHeight + tabBarMinBottomMargin;
+    return inheritedBottom > minTabBarHeight
+        ? inheritedBottom
+        : minTabBarHeight;
+  }
+
   // Grouped backgrounds & surfaces
   static const Color lightCanvas = Color(0xFFF2F2F7);
   static const Color lightCard = Color(0xFFFFFFFF);
@@ -315,7 +329,12 @@ class LiquidGlassTabBar extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, bottomInset > 0 ? bottomInset : 12),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        bottomInset > 0 ? bottomInset : IosDesignTheme.tabBarMinBottomMargin,
+      ),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(32),
@@ -332,7 +351,7 @@ class LiquidGlassTabBar extends StatelessWidget {
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
             child: Container(
-              height: 64,
+              height: IosDesignTheme.tabBarHeight,
               padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
                 color: isDark
@@ -482,27 +501,28 @@ class IosHeroGradientCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(26),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
+          stops: const [0.0, 0.55, 1.0],
           colors: isDark
-              ? const [Color(0xFF1A325C), Color(0xFF14213D)]
-              : const [Color(0xFF0A84FF), Color(0xFF005AD6)],
+              ? const [Color(0xFF0B6EF6), Color(0xFF0742A8), Color(0xFF092869)]
+              : const [Color(0xFF168BFF), Color(0xFF0A6CE6), Color(0xFF004BB5)],
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF007AFF).withValues(alpha: isDark ? 0.25 : 0.26),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            color: const Color(0xFF0A6CE6).withValues(alpha: isDark ? 0.34 : 0.28),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
           ),
         ],
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.22),
-          width: 0.8,
+          color: Colors.white.withValues(alpha: 0.24),
+          width: 0.9,
         ),
       ),
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: child,
     );
   }
