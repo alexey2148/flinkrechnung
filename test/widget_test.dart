@@ -1,0 +1,353 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flinkrechnung/app/app_dependencies.dart';
+import 'package:flinkrechnung/core/app_strings.dart';
+import 'package:flinkrechnung/core/ios_theme.dart';
+import 'package:flinkrechnung/data/database/app_database.dart';
+import 'package:flinkrechnung/data/models/service_template.dart';
+import 'package:flinkrechnung/features/backup/backup_and_security_screen.dart';
+import 'package:flinkrechnung/features/invoices/invoice_editor_screen.dart';
+import 'package:flinkrechnung/features/profile/company_profile_screen.dart';
+import 'package:flinkrechnung/main.dart';
+import 'package:flinkrechnung/services/app_lock_service.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FakeAppLockService implements AppLockService {
+  _FakeAppLockService({required this.resultOnAuthenticate});
+
+  bool resultOnAuthenticate;
+
+  @override
+  Future<bool> isDeviceAuthAvailable() async => true;
+
+  @override
+  Future<bool> authenticate({required String reason}) async =>
+      resultOnAuthenticate;
+}
+
+void main() {
+  sqfliteFfiInit();
+
+  testWidgets('Hauptnavigation zwischen Rechnungen, Kunden, Profil und Backups funktioniert',
+      (WidgetTester tester) async {
+    late AppDatabase db;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+    });
+    final deps = AppDependencies.createDefault(
+      database: db,
+      appLockService: _FakeAppLockService(resultOnAuthenticate: true),
+    );
+
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('FlinkRechnung'), findsOneWidget);
+    expect(find.text('Offene Rechnungen'), findsOneWidget);
+
+    await tester.tap(find.text('Kunden'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Kunden & Vorlagen'), findsOneWidget);
+
+    await tester.tap(find.text('Profil'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Mein Profil & Layout'), findsOneWidget);
+
+    await tester.tap(find.text('Backups & Datensicherheit'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('100 % lokale Datenhaltung'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Live-Sprachwechsel auf Englisch testen.
+    await tester.tap(find.text('English'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Profile & Layout'), findsOneWidget);
+    expect(find.text('Invoices'), findsOneWidget);
+    expect(deps.languageNotifier.value, AppLanguage.en);
+
+    await tester.tap(find.text('Invoices'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Open invoices'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('App-Sperre blockiert Zugriff bis Authentifizierung erfolgreich ist',
+      (WidgetTester tester) async {
+    late AppDatabase db;
+    late AppDependencies deps;
+    final fakeAuth = _FakeAppLockService(resultOnAuthenticate: false);
+
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: fakeAuth,
+      );
+      await deps.settingsRepository.setBiometricLockEnabled(true);
+    });
+
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('FlinkRechnung ist geschützt'), findsOneWidget);
+    expect(find.text('Offene Rechnungen'), findsNothing);
+
+    fakeAuth.resultOnAuthenticate = true;
+    await tester.tap(find.text('Entsperren'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Offene Rechnungen'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('InvoiceEditorScreen verursacht keinen Overflow auf kleinem iPhone-Display',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(database: db);
+      await deps.templateRepository.insert(
+        const ServiceTemplate(
+          title: 'Unterricht im Fach Mathematik',
+          unit: 'Stunden',
+          unitPriceCents: 3500,
+        ),
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: InvoiceEditorScreen(deps: deps),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    // Automatische Anrede im Rechnungseditor testen.
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Kundenname / Firma *'),
+      'Maria Weber',
+    );
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Frau'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sehr geehrte Frau Weber'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Leistungen / Positionen'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Leistungen / Positionen'), findsOneWidget);
+    expect(find.text('Vorlage'), findsOneWidget);
+    expect(find.text('Position'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('PDF-Design-Einstellungen lassen sich ein- und ausblenden',
+      (WidgetTester tester) async {
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(database: db);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CompanyProfileScreen(deps: deps),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Eigenes PDF-Design anpassen'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Schriftart im PDF'), findsOneWidget);
+
+    await tester.tap(find.text('Eigenes PDF-Design anpassen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Schriftart im PDF'), findsNothing);
+    expect(find.text('Textfarbe im PDF'), findsNothing);
+
+    await tester.tap(find.text('Eigenes PDF-Design anpassen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Schriftart im PDF'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('BackupAndSecurityScreen zeigt iCloud/Google Drive auf kleinem Display (DE & EN)',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: _FakeAppLockService(resultOnAuthenticate: true),
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: BackupAndSecurityScreen(deps: deps)),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('In iCloud Drive / Google Drive speichern'), findsOneWidget);
+    expect(find.text('Backup teilen (Mail, AirDrop, App…)'), findsOneWidget);
+    expect(find.text('So speicherst du in iCloud & Google Drive'), findsOneWidget);
+    expect(
+      find.text('Schutz: AES-256-GCM Passwort-Verschlüsselung verfügbar'),
+      findsOneWidget,
+    );
+
+    // Verschlüsselungs-Dialog prüfen (kein Overflow, Validierung aktiv).
+    await tester.tap(find.text('In iCloud Drive / Google Drive speichern'));
+    await tester.pumpAndSettle();
+    expect(find.text('Backup verschlüsseln (AES-256)'), findsOneWidget);
+    expect(find.text('Mit Passwort verschlüsseln'), findsOneWidget);
+    await tester.tap(find.text('Weiter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mindestens 8 Zeichen verwenden.'), findsOneWidget);
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+
+    await tester.runAsync(() => deps.settingsRepository.setAppLanguage(AppLanguage.en));
+    deps.languageNotifier.value = AppLanguage.en;
+    await tester.pumpWidget(
+      MaterialApp(home: BackupAndSecurityScreen(deps: deps)),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Save to iCloud Drive / Google Drive'), findsOneWidget);
+    expect(find.text('Share backup (Mail, AirDrop, App…)'), findsOneWidget);
+    expect(find.text('How to save to iCloud & Google Drive'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('Android nutzt natives Material 3 (NavigationBar & M3-Hero-Karte)',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: _FakeAppLockService(resultOnAuthenticate: true),
+      );
+    });
+
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(LiquidGlassTabBar), findsNothing);
+    expect(find.byType(IosHeroGradientCard), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('iOS nutzt Liquid Glass Design (LiquidGlassTabBar & Gradient-Hero-Karte)',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: _FakeAppLockService(resultOnAuthenticate: true),
+      );
+    });
+
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.byType(LiquidGlassTabBar), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(IosHeroGradientCard), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+    debugDefaultTargetPlatformOverride = null;
+  });
+}

@@ -1,0 +1,570 @@
+import 'dart:typed_data';
+
+import 'package:flutter_email_sender/flutter_email_sender.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../app/app_dependencies.dart';
+import '../../core/app_strings.dart';
+import '../../core/money.dart';
+import '../../data/models/company_profile.dart';
+import '../../data/models/invoice.dart';
+import '../../services/email_composer_service.dart';
+import 'invoice_editor_screen.dart';
+
+/// Zeigt die Live-PDF-Vorschau einer Rechnung inkl. Statuswechsel und Teilen/Mailen.
+class InvoicePdfScreen extends StatefulWidget {
+  const InvoicePdfScreen({
+    super.key,
+    required this.deps,
+    required this.invoiceId,
+  });
+
+  final AppDependencies deps;
+  final int invoiceId;
+
+  @override
+  State<InvoicePdfScreen> createState() => _InvoicePdfScreenState();
+}
+
+class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
+  Invoice? _invoice;
+  Invoice? _linkedCreditNote;
+  CompanyProfile? _profile;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final invoice = await widget.deps.invoiceRepository.getById(widget.invoiceId);
+      final profile = await widget.deps.companyRepository.getProfile();
+      Invoice? linkedCreditNote;
+      if (invoice != null &&
+          !invoice.isCreditNote &&
+          invoice.status == InvoiceStatus.cancelled &&
+          invoice.id != null) {
+        linkedCreditNote =
+            await widget.deps.invoiceRepository.findCreditNoteForInvoice(
+          invoice.id!,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _invoice = invoice;
+        _linkedCreditNote = linkedCreditNote;
+        _profile = profile;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = widget.deps.strings.loadError(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<Uint8List> _buildPdfBytes() async {
+    final invoice = _invoice!;
+    final profile = _profile!;
+    return widget.deps.pdfInvoiceService.generateInvoicePdf(
+      invoice: invoice,
+      profile: profile,
+    );
+  }
+
+  Future<void> _finalizeNow() async {
+    final invoice = _invoice;
+    final profile = _profile;
+    if (invoice == null || profile == null || invoice.isLocked) return;
+
+    setState(() => _busy = true);
+    try {
+      final finalized = await widget.deps.invoiceRepository.finalizeInvoice(
+        invoice.id!,
+      );
+      final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
+        invoice: finalized,
+        profile: profile,
+      );
+      await widget.deps.invoiceRepository.setPdfPath(
+        finalized.id!,
+        pdfFile.path,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.deps.strings.finalizedNotice(finalized.invoiceNumber ?? ''),
+          ),
+        ),
+      );
+      await _loadData();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.deps.strings.finalizeFailed(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _changeStatus(InvoiceStatus newStatus) async {
+    final invoice = _invoice;
+    final profile = _profile;
+    if (invoice == null || profile == null || !invoice.isLocked) return;
+
+    if (newStatus == InvoiceStatus.cancelled && !invoice.isCreditNote) {
+      await _cancelWithCreditNote(invoice, profile);
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      await widget.deps.invoiceRepository.updateStatus(invoice.id!, newStatus);
+      await _loadData();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelWithCreditNote(
+    Invoice invoice,
+    CompanyProfile profile,
+  ) async {
+    final s = widget.deps.strings;
+    final formattedAmount = MoneyFormatter.formatEuroCents(
+      invoice.totals.grossTotalCents.abs(),
+      language: s.lang,
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.cancelDialogTitle),
+        content: Text(
+          s.cancelDialogBody(invoice.invoiceNumber ?? '', formattedAmount),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(s.cancelAndCreateCreditNoteButton),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      final result =
+          await widget.deps.invoiceRepository.cancelInvoiceWithCreditNote(
+        invoice.id!,
+      );
+      final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
+        invoice: result.creditNote,
+        profile: profile,
+      );
+      await widget.deps.invoiceRepository.setPdfPath(
+        result.creditNote.id!,
+        pdfFile.path,
+      );
+      if (!mounted) return;
+      await _loadData();
+      if (!mounted) return;
+      final creditNr = result.creditNote.invoiceNumber ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.creditNoteCreatedNotice(creditNr)),
+          action: SnackBarAction(
+            label: s.openButton,
+            onPressed: () => _openLinkedDocument(result.creditNote.id!),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.finalizeFailed(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openLinkedDocument(int documentId) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => InvoicePdfScreen(
+          deps: widget.deps,
+          invoiceId: documentId,
+        ),
+      ),
+    );
+    await _loadData();
+  }
+
+  Future<void> _sendByEmail() async {
+    final invoice = _invoice;
+    final profile = _profile;
+    if (invoice == null || profile == null) return;
+
+    final s = widget.deps.strings;
+    setState(() => _busy = true);
+    try {
+      final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
+        invoice: invoice,
+        profile: profile,
+      );
+      if (invoice.isLocked) {
+        await widget.deps.invoiceRepository.setPdfPath(
+          invoice.id!,
+          pdfFile.path,
+        );
+      }
+
+      final draft = const EmailComposerService().buildEmailDraft(
+        invoice: invoice,
+        profile: profile,
+      );
+
+      final capabilities = await FlutterEmailSender.getCapabilities();
+      if (!capabilities.canSend || !capabilities.supportsAttachments) {
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(pdfFile.path, mimeType: 'application/pdf')],
+            subject: draft.subject,
+            text: draft.body,
+          ),
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.emailFallbackToShare)),
+        );
+        return;
+      }
+
+      final result = await FlutterEmailSender.send(
+        Email(
+          recipients: draft.recipients,
+          subject: draft.subject,
+          body: draft.body,
+          attachmentPaths: [pdfFile.path],
+          isHTML: false,
+        ),
+      );
+
+      if (!mounted) return;
+      if (result == EmailSendResult.sent) {
+        if (invoice.isLocked && invoice.status == InvoiceStatus.finalized) {
+          await widget.deps.invoiceRepository.updateStatus(
+            invoice.id!,
+            InvoiceStatus.sent,
+          );
+          await _loadData();
+        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.emailSentMarkedAsSent)),
+        );
+      } else if (result == EmailSendResult.saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.emailSavedAsDraft)),
+        );
+      } else if (result == EmailSendResult.unknown &&
+          invoice.isLocked &&
+          invoice.status == InvoiceStatus.finalized) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(s.emailOpenedAskMarkSent),
+            action: SnackBarAction(
+              label: s.markSentShort,
+              onPressed: () => _changeStatus(InvoiceStatus.sent),
+            ),
+          ),
+        );
+      }
+    } on FlutterEmailSenderNotAvailableException {
+      await _sharePdf(fallbackHint: s.emailFallbackToShare);
+    } on FlutterEmailSenderUnsupportedFeatureException {
+      await _sharePdf(fallbackHint: s.emailFallbackToShare);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.emailFailed(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sharePdf({String? fallbackHint}) async {
+    final invoice = _invoice;
+    final profile = _profile;
+    if (invoice == null || profile == null) return;
+
+    setState(() => _busy = true);
+    try {
+      final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
+        invoice: invoice,
+        profile: profile,
+      );
+      if (invoice.isLocked) {
+        await widget.deps.invoiceRepository.setPdfPath(
+          invoice.id!,
+          pdfFile.path,
+        );
+      }
+      final draft = const EmailComposerService().buildEmailDraft(
+        invoice: invoice,
+        profile: profile,
+      );
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(pdfFile.path, mimeType: 'application/pdf')],
+          subject: draft.subject,
+          text: draft.body,
+        ),
+      );
+      if (fallbackHint != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(fallbackHint)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editDraft() async {
+    final invoice = _invoice;
+    if (invoice == null || invoice.isLocked) return;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => InvoiceEditorScreen(
+          deps: widget.deps,
+          existingDraft: invoice,
+        ),
+      ),
+    );
+    if (changed == true) {
+      await _loadData();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.deps.strings;
+    final invoice = _invoice;
+    final title = invoice?.invoiceNumber ?? s.draftPreviewTitle;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          if (invoice != null && !invoice.isLocked)
+            IconButton(
+              tooltip: s.editDraftTooltip,
+              onPressed: _busy ? null : _editDraft,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          if (invoice != null) ...[
+            IconButton(
+              tooltip: s.sendEmailTooltip,
+              onPressed: _busy ? null : _sendByEmail,
+              icon: const Icon(Icons.email_outlined),
+            ),
+            IconButton(
+              tooltip: s.sharePdfTooltip,
+              onPressed: _busy ? null : () => _sharePdf(),
+              icon: const Icon(Icons.ios_share),
+            ),
+          ],
+        ],
+      ),
+      body: _buildBody(s),
+    );
+  }
+
+  Widget _buildBody(AppStrings s) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null || _invoice == null || _profile == null) {
+      return Center(
+        child: Text(_error ?? s.invoiceNotFound),
+      );
+    }
+
+    final invoice = _invoice!;
+    return Column(
+      children: [
+        _StatusHeaderBar(
+          invoice: invoice,
+          strings: s,
+          busy: _busy,
+          onFinalize: _finalizeNow,
+          onChangeStatus: _changeStatus,
+        ),
+        if (invoice.isCreditNote &&
+            invoice.referenceInvoiceId != null &&
+            (invoice.referenceInvoiceNumber ?? '').isNotEmpty)
+          Material(
+            color: Theme.of(context)
+                .colorScheme
+                .secondaryContainer
+                .withValues(alpha: 0.6),
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.link),
+              title: Text(
+                s.creditNoteForBanner(invoice.referenceInvoiceNumber!),
+              ),
+              trailing: TextButton(
+                onPressed: () =>
+                    _openLinkedDocument(invoice.referenceInvoiceId!),
+                child: Text(s.openButton),
+              ),
+            ),
+          )
+        else if (_linkedCreditNote != null &&
+            _linkedCreditNote!.id != null)
+          Material(
+            color: Theme.of(context)
+                .colorScheme
+                .errorContainer
+                .withValues(alpha: 0.55),
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: Text(
+                s.creditNoteCreatedBanner(
+                  _linkedCreditNote!.invoiceNumber ?? '',
+                ),
+              ),
+              trailing: TextButton(
+                onPressed: () => _openLinkedDocument(_linkedCreditNote!.id!),
+                child: Text(s.openButton),
+              ),
+            ),
+          ),
+        Expanded(
+          child: PdfPreview(
+            key: ValueKey(
+              '${invoice.id}-${invoice.updatedAt.toIso8601String()}-${invoice.status.dbValue}-${invoice.language.code}',
+            ),
+            build: (_) => _buildPdfBytes(),
+            canChangeOrientation: false,
+            canChangePageFormat: false,
+            canDebug: false,
+            allowSharing: true,
+            allowPrinting: true,
+            pdfFileName: widget.deps.pdfInvoiceService.buildPdfFileName(invoice),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusHeaderBar extends StatelessWidget {
+  const _StatusHeaderBar({
+    required this.invoice,
+    required this.strings,
+    required this.busy,
+    required this.onFinalize,
+    required this.onChangeStatus,
+  });
+
+  final Invoice invoice;
+  final AppStrings strings;
+  final bool busy;
+  final VoidCallback onFinalize;
+  final ValueChanged<InvoiceStatus> onChangeStatus;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final lang = strings.lang;
+    return Material(
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    invoice.clientNameSnapshot,
+                    style: theme.textTheme.titleSmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    '${invoice.isCreditNote ? '${invoice.documentType.label(lang)} • ' : ''}'
+                    '${invoice.status.label(lang)}  •  '
+                    '${MoneyFormatter.formatEuroCents(invoice.totals.grossTotalCents, language: lang)}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            if (!invoice.isLocked)
+              FilledButton.icon(
+                onPressed: busy ? null : onFinalize,
+                icon: const Icon(Icons.lock_outline, size: 18),
+                label: Text(strings.finalizeButton),
+              )
+            else
+              PopupMenuButton<InvoiceStatus>(
+                enabled: !busy,
+                initialValue: invoice.status,
+                onSelected: onChangeStatus,
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: InvoiceStatus.finalized,
+                    child: Text(strings.statusFinalizedOpen),
+                  ),
+                  PopupMenuItem(
+                    value: InvoiceStatus.sent,
+                    child: Text(strings.statusMarkSent),
+                  ),
+                  PopupMenuItem(
+                    value: InvoiceStatus.paid,
+                    child: Text(strings.statusMarkPaid),
+                  ),
+                  if (!invoice.isCreditNote &&
+                      invoice.status != InvoiceStatus.cancelled)
+                    PopupMenuItem(
+                      value: InvoiceStatus.cancelled,
+                      child: Text(strings.statusCancelled),
+                    ),
+                ],
+                child: Chip(
+                  avatar: const Icon(Icons.flag_outlined, size: 16),
+                  label: Text(invoice.status.label(lang)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
