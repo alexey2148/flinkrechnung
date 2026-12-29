@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flinkrechnung/data/database/app_database.dart';
 import 'package:flinkrechnung/data/models/client.dart';
@@ -334,5 +336,82 @@ void main() {
       invoiceRepo.updateStatus(credit.id!, InvoiceStatus.cancelled),
       throwsA(isA<InvoiceLockedException>()),
     );
+  });
+
+  test('deleteInvoice löscht Entwurf, finalisierte Rechnung & Gutschrift inkl. PDF und entkoppelt Referenz',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('delete_inv_test_');
+    try {
+      await companyRepo.saveProfile(
+        const CompanyProfile(
+          companyName: 'Test Studio',
+          invoiceNumberPrefix: 'RE-',
+          includeYearInNumber: true,
+          nextInvoiceNumber: 1,
+          isSmallBusiness: false,
+        ),
+      );
+
+      final now = DateTime(2026, 12, 29);
+
+      // 1. Entwurf löschen
+      final draftOnly = await invoiceRepo.createDraft(
+        Invoice(
+          clientNameSnapshot: 'Muster Entwurf',
+          issueDate: now,
+          dueDate: now,
+          items: const [
+            InvoiceItem(title: 'Test', quantity: 1, unitPriceCents: 1000),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await invoiceRepo.deleteInvoice(draftOnly.id!);
+      expect(await invoiceRepo.getById(draftOnly.id!), isNull);
+
+      // 2. Finalisierte Rechnung + verknüpfte Gutschrift anlegen
+      final invDraft = await invoiceRepo.createDraft(
+        Invoice(
+          clientNameSnapshot: 'Musterkunde',
+          issueDate: now,
+          dueDate: now,
+          items: const [
+            InvoiceItem(title: 'Beratung', quantity: 1, unitPriceCents: 5000),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final finalized = await invoiceRepo.finalizeInvoice(invDraft.id!);
+      final invPdf = File('${tempDir.path}/inv.pdf');
+      await invPdf.writeAsBytes([1, 2, 3]);
+      await invoiceRepo.setPdfPath(finalized.id!, invPdf.path);
+
+      final cancelled = await invoiceRepo.cancelInvoiceWithCreditNote(
+        finalized.id!,
+        cancelledAt: now,
+      );
+      final creditPdf = File('${tempDir.path}/credit.pdf');
+      await creditPdf.writeAsBytes([4, 5, 6]);
+      await invoiceRepo.setPdfPath(cancelled.creditNote.id!, creditPdf.path);
+
+      // Finalisierte Rechnung löschen: PDF wird gelöscht, Gutschrift bleibt mit null-Referenz erhalten.
+      await invoiceRepo.deleteInvoice(finalized.id!);
+      expect(await invoiceRepo.getById(finalized.id!), isNull);
+      expect(await invPdf.exists(), isFalse);
+
+      final remainingCredit = await invoiceRepo.getById(cancelled.creditNote.id!);
+      expect(remainingCredit, isNotNull);
+      expect(remainingCredit!.referenceInvoiceId, isNull);
+      expect(remainingCredit.referenceInvoiceNumber, finalized.invoiceNumber);
+
+      // 3. Gutschrift inkl. PDF löschen
+      await invoiceRepo.deleteInvoice(cancelled.creditNote.id!);
+      expect(await invoiceRepo.getById(cancelled.creditNote.id!), isNull);
+      expect(await creditPdf.exists(), isFalse);
+    } finally {
+      await tempDir.delete(recursive: true);
+    }
   });
 }

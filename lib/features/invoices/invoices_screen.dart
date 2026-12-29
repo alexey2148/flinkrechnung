@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_dependencies.dart';
@@ -8,6 +11,7 @@ import '../../data/models/invoice.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../backup/backup_and_security_screen.dart';
 import 'csv_import_screen.dart';
+import 'delete_invoice_dialog.dart';
 import 'invoice_editor_screen.dart';
 import 'invoice_pdf_screen.dart';
 
@@ -127,6 +131,42 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       ),
     );
     await _loadInvoices();
+  }
+
+  Future<bool> _confirmAndDeleteInvoice(Invoice invoice) async {
+    if (invoice.id == null) return false;
+    final s = widget.deps.strings;
+    final confirmed = await confirmDeleteInvoiceDialog(
+      context,
+      invoice: invoice,
+      strings: s,
+    );
+    if (!confirmed || !mounted) return false;
+
+    try {
+      await widget.deps.invoiceRepository.deleteInvoice(invoice.id!);
+      if (!mounted) return false;
+      setState(() {
+        _invoices.removeWhere((item) => item.id == invoice.id);
+      });
+      unawaited(_loadInvoices());
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.invoiceDeletedNotice)),
+      );
+      return true;
+    } on Exception catch (e, st) {
+      developer.log(
+        'Delete invoice from list failed',
+        name: 'InvoicesScreen',
+        error: e,
+        stackTrace: st,
+      );
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.deleteFailed)),
+      );
+      return false;
+    }
   }
 
   @override
@@ -363,51 +403,71 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                           itemCount: filtered.length,
                           itemBuilder: (context, index) {
                             final inv = filtered[index];
-                            return Card(
-                              key: ValueKey(inv.id ?? 'draft_$index'),
-                              child: ListTile(
-                                title: Text(
-                                  inv.clientNameSnapshot,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                            return Dismissible(
+                              key: ValueKey('invoice_${inv.id ?? index}'),
+                              direction: DismissDirection.endToStart,
+                              background: Container(
+                                margin: const EdgeInsets.symmetric(vertical: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                                alignment: Alignment.centerRight,
+                                decoration: BoxDecoration(
+                                  color: scheme.error,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Icon(
+                                  Icons.delete_outline,
+                                  color: scheme.onError,
+                                ),
+                              ),
+                              confirmDismiss: (_) =>
+                                  _confirmAndDeleteInvoice(inv),
+                              child: Card(
+                                child: ListTile(
+                                  title: Text(
+                                    inv.clientNameSnapshot,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                ),
-                                subtitle: Text(
-                                  '${inv.invoiceNumber ?? s.draftLabel}'
-                                  '${inv.isCreditNote && (inv.referenceInvoiceNumber ?? '').isNotEmpty ? ' (${s.tr('zu', 'for')} ${inv.referenceInvoiceNumber})' : ''}'
-                                  '  •  '
-                                  '${MoneyFormatter.formatDate(inv.issueDate, language: lang)}'
-                                  '${inv.language == AppLanguage.en ? '  •  EN' : ''}',
-                                ),
-                                trailing: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      MoneyFormatter.formatEuroCents(
-                                        inv.totals.grossTotalCents,
-                                        language: lang,
+                                  subtitle: Text(
+                                    '${inv.invoiceNumber ?? s.draftLabel}'
+                                    '${inv.isCreditNote && (inv.referenceInvoiceNumber ?? '').isNotEmpty ? ' (${s.tr('zu', 'for')} ${inv.referenceInvoiceNumber})' : ''}'
+                                    '  •  '
+                                    '${MoneyFormatter.formatDate(inv.issueDate, language: lang)}'
+                                    '${inv.language == AppLanguage.en ? '  •  EN' : ''}',
+                                  ),
+                                  trailing: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        MoneyFormatter.formatEuroCents(
+                                          inv.totals.grossTotalCents,
+                                          language: lang,
+                                        ),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 15,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
                                       ),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 15,
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures(),
-                                        ],
+                                      const SizedBox(height: 3),
+                                      IosStatusBadge(
+                                        label: inv.isCreditNote
+                                            ? inv.documentType.label(lang)
+                                            : inv.status.label(lang),
+                                        color: inv.isCreditNote
+                                            ? IosDesignTheme.systemIndigo
+                                            : _statusColor(context, inv.status),
                                       ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    IosStatusBadge(
-                                      label: inv.isCreditNote
-                                          ? inv.documentType.label(lang)
-                                          : inv.status.label(lang),
-                                      color: inv.isCreditNote
-                                          ? IosDesignTheme.systemIndigo
-                                          : _statusColor(context, inv.status),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
+                                  onTap: () => _openInvoice(inv),
+                                  onLongPress: () =>
+                                      _confirmAndDeleteInvoice(inv),
                                 ),
-                                onTap: () => _openInvoice(inv),
                               ),
                             );
                           },

@@ -12,6 +12,7 @@ import '../../core/money.dart';
 import '../../data/models/company_profile.dart';
 import '../../data/models/invoice.dart';
 import '../../services/email_composer_service.dart';
+import 'delete_invoice_dialog.dart';
 import 'invoice_editor_screen.dart';
 
 /// Zeigt die Live-PDF-Vorschau einer Rechnung inkl. Statuswechsel und Teilen/Mailen.
@@ -373,6 +374,42 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
     }
   }
 
+  Future<void> _deleteInvoice() async {
+    final invoice = _invoice;
+    if (invoice == null || invoice.id == null) return;
+
+    final s = widget.deps.strings;
+    final confirmed = await confirmDeleteInvoiceDialog(
+      context,
+      invoice: invoice,
+      strings: s,
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await widget.deps.invoiceRepository.deleteInvoice(invoice.id!);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.invoiceDeletedNotice)),
+      );
+      Navigator.of(context).pop(true);
+    } on Exception catch (e, st) {
+      developer.log(
+        'Delete invoice failed',
+        name: 'InvoicePdf',
+        error: e,
+        stackTrace: st,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.deleteFailed)),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.deps.strings;
@@ -399,6 +436,11 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
               tooltip: s.sharePdfTooltip,
               onPressed: _busy ? null : () => _sharePdf(),
               icon: const Icon(Icons.ios_share),
+            ),
+            IconButton(
+              tooltip: s.deleteInvoiceTooltip,
+              onPressed: _busy ? null : _deleteInvoice,
+              icon: const Icon(Icons.delete_outline),
             ),
           ],
         ],

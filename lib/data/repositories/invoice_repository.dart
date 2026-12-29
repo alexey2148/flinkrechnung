@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../database/app_database.dart';
@@ -449,6 +451,40 @@ class InvoiceRepository {
       }
       await txn.delete('invoices', where: 'id = ?', whereArgs: [invoiceId]);
     });
+  }
+
+  /// Permanently deletes a draft, finalized invoice, or credit note (including
+  /// clearing foreign-key links from referencing credit notes and optionally
+  /// removing its local PDF file).
+  Future<void> deleteInvoice(
+    int invoiceId, {
+    bool deleteLocalPdf = true,
+  }) async {
+    final db = await _appDatabase.database;
+    String? pdfPath;
+    await db.transaction((txn) async {
+      final existing = await _loadInvoice(txn, invoiceId);
+      if (existing == null) return;
+      pdfPath = existing.pdfPath;
+      await txn.update(
+        'invoices',
+        {'reference_invoice_id': null},
+        where: 'reference_invoice_id = ?',
+        whereArgs: [invoiceId],
+      );
+      await txn.delete('invoices', where: 'id = ?', whereArgs: [invoiceId]);
+    });
+
+    if (deleteLocalPdf && pdfPath != null && pdfPath!.trim().isNotEmpty) {
+      try {
+        final pdfFile = File(pdfPath!);
+        if (await pdfFile.exists()) {
+          await pdfFile.delete();
+        }
+      } on FileSystemException {
+        // Ignore filesystem errors so DB deletion remains consistent.
+      }
+    }
   }
 
   Future<Invoice?> _loadInvoice(DatabaseExecutor executor, int id) async {

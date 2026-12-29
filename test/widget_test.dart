@@ -1,14 +1,18 @@
 import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flinkrechnung/app/app_dependencies.dart';
 import 'package:flinkrechnung/core/app_strings.dart';
 import 'package:flinkrechnung/core/ios_theme.dart';
 import 'package:flinkrechnung/data/database/app_database.dart';
+import 'package:flinkrechnung/data/models/invoice.dart';
+import 'package:flinkrechnung/data/models/invoice_item.dart';
 import 'package:flinkrechnung/data/models/service_template.dart';
 import 'package:flinkrechnung/features/backup/backup_and_security_screen.dart';
 import 'package:flinkrechnung/features/invoices/csv_import_screen.dart';
 import 'package:flinkrechnung/features/invoices/invoice_editor_screen.dart';
+import 'package:flinkrechnung/features/invoices/invoice_pdf_screen.dart';
 import 'package:flinkrechnung/features/profile/company_profile_screen.dart';
 import 'package:flinkrechnung/main.dart';
 import 'package:flinkrechnung/services/app_lock_service.dart';
@@ -532,6 +536,118 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Generate 2 PDFs now'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('Rechnungen und Gutschriften lassen sich in PDF-Ansicht und Liste löschen',
+      (WidgetTester tester) async {
+    const printingChannel = MethodChannel('net.nfet.printing');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(printingChannel, (MethodCall call) async {
+      if (call.method == 'printingInfo') {
+        return <String, Object?>{
+          'directPrint': false,
+          'dynamicLayout': false,
+          'canPrint': false,
+          'canConvertHtml': false,
+          'canShare': false,
+          'canRaster': false,
+        };
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(printingChannel, null);
+    });
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    late Invoice finalized;
+    late Invoice creditNote;
+
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: _FakeAppLockService(resultOnAuthenticate: true),
+      );
+      final now = DateTime(2026, 12, 29);
+      final draft = await deps.invoiceRepository.createDraft(
+        Invoice(
+          clientNameSnapshot: 'Muster Testkunde',
+          issueDate: now,
+          dueDate: now,
+          items: const [
+            InvoiceItem(title: 'Testleistung', quantity: 1, unitPriceCents: 3500),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      finalized = await deps.invoiceRepository.finalizeInvoice(draft.id!);
+      final cancelled =
+          await deps.invoiceRepository.cancelInvoiceWithCreditNote(finalized.id!);
+      creditNote = cancelled.creditNote;
+    });
+
+    // 1. Gutschrift in InvoicePdfScreen löschen (inkl. Warnung).
+    await tester.pumpWidget(
+      MaterialApp(
+        home: InvoicePdfScreen(deps: deps, invoiceId: creditNote.id!),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byTooltip('Löschen'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Gutschrift löschen?'), findsOneWidget);
+    expect(find.textContaining('GoBD'), findsOneWidget);
+    await tester.tap(find.text('Dauerhaft löschen'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(await tester.runAsync(() => deps.invoiceRepository.getById(creditNote.id!)), isNull);
+
+    // 2. Finalisierte Rechnung in InvoicesScreen per Wischen erst abbrechen, dann löschen.
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Muster Testkunde'), findsOneWidget);
+
+    await tester.drag(find.text('Muster Testkunde'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Rechnung löschen?'), findsOneWidget);
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Muster Testkunde'), findsOneWidget);
+    expect(
+      await tester.runAsync(() => deps.invoiceRepository.getById(finalized.id!)),
+      isNotNull,
+    );
+
+    await tester.drag(find.text('Muster Testkunde'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dauerhaft löschen'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Muster Testkunde'), findsNothing);
+    expect(
+      await tester.runAsync(() => deps.invoiceRepository.getById(finalized.id!)),
+      isNull,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() => db.close());

@@ -248,6 +248,38 @@ class AppStrings {
       tr('Gutschrift zu Rechnung: $refNr', 'Credit note for invoice: $refNr');
   String creditNoteCreatedBanner(String creditNr) =>
       tr('Zugehörige Gutschrift: $creditNr', 'Linked credit note: $creditNr');
+  String get deleteInvoiceTooltip => tr('Löschen', 'Delete');
+  String get deleteDraftDialogTitle =>
+      tr('Entwurf löschen?', 'Delete draft?');
+  String deleteDraftDialogBody(String clientName) => tr(
+        'Möchtest du den Entwurf für „$clientName“ dauerhaft löschen?',
+        'Do you want to permanently delete the draft for “$clientName”?',
+      );
+  String deleteFinalizedDialogTitle(bool isCreditNote) => isCreditNote
+      ? tr('Gutschrift löschen?', 'Delete credit note?')
+      : tr('Rechnung löschen?', 'Delete invoice?');
+  String deleteFinalizedDialogBody({
+    required bool isCreditNote,
+    required String number,
+    required String clientName,
+  }) =>
+      tr(
+        'Möchtest du ${isCreditNote ? 'die Gutschrift' : 'die Rechnung'} $number ($clientName) '
+            'inkl. lokaler PDF-Datei dauerhaft löschen?\n\n'
+            'Hinweis (GoBD): Lösche finalisierte Belege nur, wenn es sich um '
+            'Test- oder Musterbelege handelt. Echte Rechnungen sollten stattdessen storniert werden.',
+        'Do you want to permanently delete ${isCreditNote ? 'credit note' : 'invoice'} $number ($clientName) '
+            'including its local PDF file?\n\n'
+            'Compliance notice: Only delete finalized documents if they are '
+            'test or sample documents. Real invoices should be cancelled with a credit note instead.',
+      );
+  String get deleteConfirmButton =>
+      tr('Dauerhaft löschen', 'Delete permanently');
+  String get invoiceDeletedNotice => tr('Beleg gelöscht.', 'Document deleted.');
+  String get deleteFailed => tr(
+        'Löschen fehlgeschlagen. Bitte erneut versuchen.',
+        'Could not delete. Please try again.',
+      );
 
   // Clients & templates
   String get clientsTemplatesTitle =>
