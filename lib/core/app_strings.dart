@@ -695,4 +695,27 @@ class AppStrings {
       );
   String get restoreConfirmButton =>
       tr('Jetzt wiederherstellen', 'Restore now');
+
+  // Help & features
+  String get helpCardTitle => tr('Hilfe & Funktionen', 'Help & Features');
+  String get helpCardSubtitle => tr(
+        'Anleitung zu Rechnungen, GiroCode, CSV & Backups',
+        'Guide to invoices, GiroCode, CSV & backups',
+      );
+  String get helpScreenTitle => tr('Hilfe & Funktionen', 'Help & Features');
+  String get helpHeroTitle => tr(
+        'So funktioniert FlinkRechnung',
+        'How FlinkRechnung works',
+      );
+  String get helpHeroSubtitle => tr(
+        'Alle Funktionen kurz erklärt – 100 % offline & lokal auf deinem Gerät.',
+        'All features explained concisely – 100% offline & local on your device.',
+      );
+  String get helpTipPrefix => tr('Tipp:', 'Tip:');
+  String get helpOnlineSectionTitle =>
+      tr('Online-Hilfe & Datenschutz', 'Online Help & Privacy');
+  String get helpOnlineSectionBody => tr(
+        'Aktuelle Anleitung, Support & Datenschutzerklärung:',
+        'Latest guide, support & privacy policy:',
+      );
 }

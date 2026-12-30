@@ -14,6 +14,7 @@ import '../../core/pdf_style.dart';
 import '../../core/widgets/keyboard_done_bar.dart';
 import '../../data/models/company_profile.dart';
 import '../backup/backup_and_security_screen.dart';
+import '../help/help_screen.dart';
 
 /// Einstellungen für eigenes Firmenprofil, Briefkopf, Bankdaten und Nummernkreis.
 class CompanyProfileScreen extends StatefulWidget {
@@ -301,6 +302,22 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                     MaterialPageRoute<void>(
                       builder: (_) =>
                           BackupAndSecurityScreen(deps: widget.deps),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.help_outline_rounded),
+                title: Text(s.helpCardTitle),
+                subtitle: Text(s.helpCardSubtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => HelpScreen(deps: widget.deps),
                     ),
                   );
                 },

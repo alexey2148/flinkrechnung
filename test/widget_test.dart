@@ -1111,6 +1111,91 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() => db.close());
   });
+
+  testWidgets('Hilfe & Funktionen Screen öffnet offline auf Deutsch und Englisch',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    late AppDatabase db;
+    late AppDependencies deps;
+    await tester.runAsync(() async {
+      db = AppDatabase(
+        factory: databaseFactoryFfiNoIsolate,
+        customPath: inMemoryDatabasePath,
+      );
+      await db.database;
+      deps = AppDependencies.createDefault(
+        database: db,
+        appLockService: _FakeAppLockService(resultOnAuthenticate: true),
+      );
+    });
+
+    await tester.pumpWidget(FlinkRechnungApp(deps: deps));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    // Tab Profil öffnen -> Hilfe & Funktionen
+    await tester.tap(find.text('Profil'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hilfe & Funktionen'), findsOneWidget);
+    await tester.tap(find.text('Hilfe & Funktionen'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('So funktioniert FlinkRechnung'), findsOneWidget);
+    expect(find.text('Erste Schritte & Profil'), findsOneWidget);
+
+    // Abschnitt GiroCode in den sichtbaren Bereich scrollen und aufklappen
+    await tester.scrollUntilVisible(
+      find.text('GiroCode (SEPA-QR)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('GiroCode (SEPA-QR)'));
+    await tester.pumpAndSettle();
+    expect(find.text('GiroCode (SEPA-QR)'), findsOneWidget);
+    await tester.tap(find.text('GiroCode (SEPA-QR)'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('EPC069-12 v002'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('EPC069-12 v002'),
+      findsOneWidget,
+    );
+
+    // Zurück zum Profil, Sprache auf Englisch wechseln, erneut öffnen
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Help & Features'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('How FlinkRechnung works'), findsOneWidget);
+    expect(find.text('Getting Started & Profile'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('GiroCode (SEPA QR)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('GiroCode (SEPA QR)'));
+    await tester.pumpAndSettle();
+    expect(find.text('GiroCode (SEPA QR)'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => db.close());
+  });
 }
 
 int _findBytes(List<int> haystack, List<int> needle, int start) {
