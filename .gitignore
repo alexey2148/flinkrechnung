@@ -55,3 +55,6 @@ app.*.map.json
 
 # Graphify generated knowledge graph & local cache
 graphify-out/
+
+# Cloudflare Wrangler local cache
+.wrangler/
