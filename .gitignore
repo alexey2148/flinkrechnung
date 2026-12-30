@@ -52,3 +52,6 @@ app.*.map.json
 *.mobileprovision
 .env
 .env.*
+
+# Graphify generated knowledge graph & local cache
+graphify-out/

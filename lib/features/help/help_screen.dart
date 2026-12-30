@@ -14,7 +14,7 @@ class HelpScreen extends StatelessWidget {
   final AppDependencies deps;
 
   static const String onlineHelpUrl =
-      'https://alexey2148.github.io/flinkrechnung/';
+      'https://flinkrechnung.damp-frost-bba1.workers.dev/';
 
   @override
   Widget build(BuildContext context) {
