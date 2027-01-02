@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -101,7 +102,7 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
       );
 
       if (!mounted) return;
-      if (savedUri == null) {
+      if (savedUri == null && !kIsWeb) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(s.backupSaveCancelled)),
         );
@@ -186,34 +187,40 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
 
   Future<void> _exportAllPdfsZip() async {
     final s = widget.deps.strings;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.cloud_upload_outlined),
-              title: Text(s.saveBackupToCloudButton),
-              onTap: () => Navigator.of(context).pop('cloud'),
+    final choice = kIsWeb
+        ? 'cloud'
+        : await showModalBottomSheet<String>(
+            context: context,
+            builder: (context) => SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.cloud_upload_outlined),
+                    title: Text(s.saveBackupToCloudButton),
+                    onTap: () => Navigator.of(context).pop('cloud'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.share_outlined),
+                    title: Text(s.shareActionLabel),
+                    onTap: () => Navigator.of(context).pop('share'),
+                  ),
+                ],
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.share_outlined),
-              title: Text(s.shareActionLabel),
-              onTap: () => Navigator.of(context).pop('share'),
-            ),
-          ],
-        ),
-      ),
-    );
+          );
     if (choice == null || !mounted) return;
 
     setState(() => _busy = true);
     try {
       final invoices = await widget.deps.invoiceRepository.listInvoices();
       if (choice == 'cloud') {
+        final profile =
+            kIsWeb ? await widget.deps.companyRepository.getProfile() : null;
         final bytes = await widget.deps.backupService.createAllPdfsZipBytes(
           invoices: invoices,
+          pdfInvoiceService: kIsWeb ? widget.deps.pdfInvoiceService : null,
+          profile: profile,
         );
         if (!mounted) return;
         if (bytes == null) {
@@ -232,7 +239,9 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              savedUri == null ? s.backupSaveCancelled : s.pdfsSavedToCloud,
+              savedUri == null && !kIsWeb
+                  ? s.backupSaveCancelled
+                  : s.pdfsSavedToCloud,
             ),
           ),
         );
@@ -479,18 +488,20 @@ class _BackupAndSecurityScreenState extends State<BackupAndSecurityScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: _busy ? null : _createAndShareBackup,
-                            icon: const Icon(Icons.share_outlined),
-                            label: Text(
-                              s.shareBackupButton,
-                              textAlign: TextAlign.center,
+                        if (!kIsWeb) ...[
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: _busy ? null : _createAndShareBackup,
+                              icon: const Icon(Icons.share_outlined),
+                              label: Text(
+                                s.shareBackupButton,
+                                textAlign: TextAlign.center,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

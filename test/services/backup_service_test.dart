@@ -21,6 +21,7 @@ import 'package:flinkrechnung/services/pdf_invoice_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
   const backupService = BackupService();
@@ -589,6 +590,81 @@ void main() {
       );
     } finally {
       await tempDocs.delete(recursive: true);
+    }
+  });
+
+  test('data-URI-Logo funktioniert in PDF-Erzeugung und ZIP-Backup (Web-Pfad)',
+      () async {
+    final fonts = await PdfFontSet.loadFromDirectory('assets/fonts');
+    // Minimal gültiges 1x1 PNG als data-URI.
+    final pngBytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    final logoDataUri = UriData.fromBytes(pngBytes, mimeType: 'image/png').toString();
+
+    final db = AppDatabase(
+      factory: databaseFactoryFfiNoIsolate,
+      customPath: inMemoryDatabasePath,
+    );
+    try {
+      await db.database;
+      final companyRepo = CompanyRepository(db);
+      final clientRepo = ClientRepository(db);
+      final templateRepo = TemplateRepository(db);
+      final invoiceRepo = InvoiceRepository(db);
+      final profile = CompanyProfile(
+        companyName: 'Web Musterstudio',
+        ownerName: 'Alex Beispiel',
+        iban: 'DE89370400440532013000',
+        logoPath: logoDataUri,
+      );
+      await companyRepo.saveProfile(profile);
+
+      final now = DateTime(2026, 12, 30, 10, 0);
+      final draft = await invoiceRepo.createDraft(
+        Invoice(
+          clientNameSnapshot: 'Web Kunde GmbH',
+          issueDate: now,
+          dueDate: now.add(const Duration(days: 14)),
+          items: const [
+            InvoiceItem(title: 'Web-Leistung', quantity: 1, unitPriceCents: 10000),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final finalized = await invoiceRepo.finalizeInvoice(draft.id!);
+
+      // PDF mit data-URI-Logo erzeugen.
+      final pdfBytes = await pdfService.generateInvoicePdf(
+        invoice: finalized,
+        profile: profile,
+        fonts: fonts,
+      );
+      expect(String.fromCharCodes(pdfBytes.take(5)), '%PDF-');
+
+      // Backup enthält Logo unter assets/logo.png.
+      final backup = await backupService.createBackupZipBytes(
+        companyRepository: companyRepo,
+        clientRepository: clientRepo,
+        templateRepository: templateRepo,
+        invoiceRepository: invoiceRepo,
+        createdAt: now,
+      );
+      final archive = ZipDecoder().decodeBytes(backup.bytes);
+      final logoEntry = archive.findFile('assets/logo.png');
+      expect(logoEntry, isNotNull);
+      expect(logoEntry!.content, pngBytes);
+
+      // createAllPdfsZipBytes rendert finalisierte PDFs ohne lokale Datei on-the-fly.
+      final pdfsZip = await backupService.createAllPdfsZipBytes(
+        invoices: [finalized],
+        pdfInvoiceService: pdfService,
+        profile: profile,
+      );
+      expect(pdfsZip, isNotNull);
+    } finally {
+      await db.close();
     }
   });
 }

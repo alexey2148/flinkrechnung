@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:csv/csv.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
@@ -22,6 +23,7 @@ import '../data/repositories/invoice_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/template_repository.dart';
 import 'backup_crypto_service.dart';
+import 'pdf_invoice_service.dart';
 
 /// Thrown for invalid, corrupted, or tampered backup archives.
 class BackupValidationException implements Exception {
@@ -111,7 +113,7 @@ class BackupService {
     for (final inv in invoices) {
       String? archivedPdfName;
       final pdfPath = inv.pdfPath;
-      if (pdfPath != null && pdfPath.trim().isNotEmpty) {
+      if (!kIsWeb && pdfPath != null && pdfPath.trim().isNotEmpty) {
         final pdfFile = File(pdfPath);
         if (await pdfFile.exists()) {
           final rawName = p.basename(pdfFile.path);
@@ -131,18 +133,35 @@ class BackupService {
       });
     }
 
-    // Back up the optional company logo.
+    // Back up the optional company logo (file path on native, data URI on web).
     String? archivedLogoName;
     final logoPath = profile.logoPath;
     if (logoPath != null && logoPath.trim().isNotEmpty) {
-      final logoFile = File(logoPath);
-      if (await logoFile.exists()) {
-        final ext = p.extension(logoFile.path);
-        archivedLogoName = 'logo${ext.isEmpty ? '.png' : ext}';
-        final logoBytes = await logoFile.readAsBytes();
-        archive.addFile(
-          ArchiveFile('assets/$archivedLogoName', logoBytes.length, logoBytes),
-        );
+      if (logoPath.startsWith('data:')) {
+        try {
+          final uriData = UriData.parse(logoPath);
+          final mime = uriData.mimeType.toLowerCase();
+          final ext = mime == 'image/jpeg'
+              ? '.jpg'
+              : (mime == 'image/webp' ? '.webp' : '.png');
+          archivedLogoName = 'logo$ext';
+          final logoBytes = uriData.contentAsBytes();
+          archive.addFile(
+            ArchiveFile('assets/$archivedLogoName', logoBytes.length, logoBytes),
+          );
+        } catch (_) {
+          // Ignore malformed data URI so backup export still completes.
+        }
+      } else if (!kIsWeb) {
+        final logoFile = File(logoPath);
+        if (await logoFile.exists()) {
+          final ext = p.extension(logoFile.path);
+          archivedLogoName = 'logo${ext.isEmpty ? '.png' : ext}';
+          final logoBytes = await logoFile.readAsBytes();
+          archive.addFile(
+            ArchiveFile('assets/$archivedLogoName', logoBytes.length, logoBytes),
+          );
+        }
       }
     }
 
@@ -291,9 +310,12 @@ class BackupService {
     final verified = _decodeAndVerifyArchive(zipBytes);
     final payload = verified.payload;
 
-    final pdfDir = pdfTargetDirectory ?? await _defaultInvoicesDirectory();
-    if (!await pdfDir.exists()) {
-      await pdfDir.create(recursive: true);
+    Directory? pdfDir;
+    if (!kIsWeb) {
+      pdfDir = pdfTargetDirectory ?? await _defaultInvoicesDirectory();
+      if (!await pdfDir.exists()) {
+        await pdfDir.create(recursive: true);
+      }
     }
 
     // Restore the company logo if present.
@@ -302,15 +324,25 @@ class BackupService {
     if (archivedLogoName != null && archivedLogoName.isNotEmpty) {
       final logoEntry = verified.archive.findFile('assets/$archivedLogoName');
       if (logoEntry != null) {
-        final assetsDir =
-            assetsTargetDirectory ?? await _defaultAssetsDirectory();
-        if (!await assetsDir.exists()) {
-          await assetsDir.create(recursive: true);
+        final logoBytes = logoEntry.content as List<int>;
+        if (kIsWeb) {
+          final ext = p.extension(archivedLogoName).toLowerCase();
+          final mime = ext == '.jpg' || ext == '.jpeg'
+              ? 'image/jpeg'
+              : (ext == '.webp' ? 'image/webp' : 'image/png');
+          restoredLogoPath =
+              UriData.fromBytes(logoBytes, mimeType: mime).toString();
+        } else {
+          final assetsDir =
+              assetsTargetDirectory ?? await _defaultAssetsDirectory();
+          if (!await assetsDir.exists()) {
+            await assetsDir.create(recursive: true);
+          }
+          final safeLogoName = p.basename(archivedLogoName);
+          final outLogo = File(p.join(assetsDir.path, safeLogoName));
+          await outLogo.writeAsBytes(logoBytes, flush: true);
+          restoredLogoPath = outLogo.path;
         }
-        final safeLogoName = p.basename(archivedLogoName);
-        final outLogo = File(p.join(assetsDir.path, safeLogoName));
-        await outLogo.writeAsBytes(logoEntry.content as List<int>, flush: true);
-        restoredLogoPath = outLogo.path;
       }
     }
 
@@ -342,7 +374,9 @@ class BackupService {
 
       String? restoredPdfPath;
       final archivedPdfName = rec['archived_pdf_name'] as String?;
-      if (archivedPdfName != null && archivedPdfName.isNotEmpty) {
+      if (pdfDir != null &&
+          archivedPdfName != null &&
+          archivedPdfName.isNotEmpty) {
         final pdfEntry = verified.archive.findFile('pdfs/$archivedPdfName');
         if (pdfEntry != null) {
           final safeName = p.basename(archivedPdfName);
@@ -394,23 +428,47 @@ class BackupService {
     return verified.preview;
   }
 
-  /// Generates in-memory bytes for a bundle ZIP containing only existing invoice PDFs.
+  /// Generates in-memory bytes for a bundle ZIP containing invoice PDFs.
+  /// On web (or when no PDF file exists on disk), finalized invoices can be
+  /// rendered on-the-fly when [pdfInvoiceService] and [profile] are provided.
   Future<Uint8List?> createAllPdfsZipBytes({
     required List<Invoice> invoices,
+    PdfInvoiceService? pdfInvoiceService,
+    CompanyProfile? profile,
   }) async {
     final archive = Archive();
     final addedNames = <String>{};
     var count = 0;
 
     for (final inv in invoices) {
-      final path = inv.pdfPath;
-      if (path == null || path.trim().isEmpty) continue;
-      final file = File(path);
-      if (!await file.exists()) continue;
+      Uint8List? bytes;
+      String? rawName;
 
-      final unique = _deduplicateName(p.basename(file.path), addedNames);
+      if (!kIsWeb) {
+        final path = inv.pdfPath;
+        if (path != null && path.trim().isNotEmpty) {
+          final file = File(path);
+          if (await file.exists()) {
+            rawName = p.basename(file.path);
+            bytes = await file.readAsBytes();
+          }
+        }
+      }
+
+      if (bytes == null &&
+          pdfInvoiceService != null &&
+          profile != null &&
+          inv.isLocked) {
+        rawName = pdfInvoiceService.buildPdfFileName(inv);
+        bytes = await pdfInvoiceService.generateInvoicePdf(
+          invoice: inv,
+          profile: profile,
+        );
+      }
+
+      if (bytes == null || rawName == null) continue;
+      final unique = _deduplicateName(rawName, addedNames);
       addedNames.add(unique);
-      final bytes = await file.readAsBytes();
       archive.addFile(ArchiveFile(unique, bytes.length, bytes));
       count++;
     }
@@ -444,6 +502,7 @@ class BackupService {
   Future<void> cleanupLegacyBackupsDirectory({
     Directory? documentsDirectory,
   }) async {
+    if (kIsWeb) return;
     try {
       final docs = documentsDirectory ?? await getApplicationDocumentsDirectory();
       final legacyDir = Directory(p.join(docs.path, 'backups'));

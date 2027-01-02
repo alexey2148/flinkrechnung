@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -23,7 +24,10 @@ class AppDatabase {
       return existing;
     }
 
-    final dbPath = customPath ?? p.join(await getDatabasesPath(), databaseFileName);
+    final dbPath = customPath ??
+        (kIsWeb
+            ? databaseFileName
+            : p.join(await getDatabasesPath(), databaseFileName));
     _database = await _factory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(

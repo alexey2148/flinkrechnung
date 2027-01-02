@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -114,9 +115,18 @@ class PdfInvoiceService {
     pw.MemoryImage? logoImage;
     final logoPath = profile.logoPath;
     if (logoPath != null && logoPath.trim().isNotEmpty) {
-      final logoFile = File(logoPath);
-      if (await logoFile.exists()) {
-        logoImage = pw.MemoryImage(await logoFile.readAsBytes());
+      if (logoPath.startsWith('data:')) {
+        try {
+          final uriData = UriData.parse(logoPath);
+          logoImage = pw.MemoryImage(uriData.contentAsBytes());
+        } catch (_) {
+          // Ignore malformed data URI so PDF generation still succeeds.
+        }
+      } else if (!kIsWeb) {
+        final logoFile = File(logoPath);
+        if (await logoFile.exists()) {
+          logoImage = pw.MemoryImage(await logoFile.readAsBytes());
+        }
       }
     }
 

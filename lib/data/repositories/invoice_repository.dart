@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sqflite/sqflite.dart';
 
 import '../database/app_database.dart';
@@ -475,7 +476,10 @@ class InvoiceRepository {
       await txn.delete('invoices', where: 'id = ?', whereArgs: [invoiceId]);
     });
 
-    if (deleteLocalPdf && pdfPath != null && pdfPath!.trim().isNotEmpty) {
+    if (!kIsWeb &&
+        deleteLocalPdf &&
+        pdfPath != null &&
+        pdfPath!.trim().isNotEmpty) {
       try {
         final pdfFile = File(pdfPath!);
         if (await pdfFile.exists()) {

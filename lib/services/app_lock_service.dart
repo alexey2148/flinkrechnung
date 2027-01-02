@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -9,6 +10,7 @@ class AppSecurityPlatformChannel {
       MethodChannel('de.flinkrechnung.app/security');
 
   static Future<void> setSecureScreen(bool enabled) async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<void>('setSecureScreen', {
         'enabled': enabled,
@@ -36,6 +38,7 @@ class LocalAppLockService implements AppLockService {
 
   @override
   Future<bool> isDeviceAuthAvailable() async {
+    if (kIsWeb) return false;
     try {
       final supported = await _auth.isDeviceSupported();
       final canCheck = await _auth.canCheckBiometrics;
@@ -47,6 +50,7 @@ class LocalAppLockService implements AppLockService {
 
   @override
   Future<bool> authenticate({required String reason}) async {
+    if (kIsWeb) return false;
     try {
       return await _auth.authenticate(
         localizedReason: reason,

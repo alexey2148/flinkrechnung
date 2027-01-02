@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:cryptography/cryptography.dart';
+
+import '../core/compute_runner.dart';
 
 /// Thrown when an encrypted backup cannot be opened due to a wrong password
 /// or tampered content.
@@ -259,7 +260,7 @@ class BackupCryptoService {
     required Uint8List salt,
     required int iterations,
   }) async {
-    final keyBytes = await Isolate.run(
+    final keyBytes = await runCompute(
       () => _deriveKeyBytes(password, salt, iterations),
     );
     return SecretKey(keyBytes);

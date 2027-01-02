@@ -9,6 +9,7 @@ import 'app/app_dependencies.dart';
 import 'core/android_theme.dart';
 import 'core/app_strings.dart';
 import 'core/ios_theme.dart';
+import 'data/database/database_factory_init.dart';
 import 'features/clients/clients_and_templates_screen.dart';
 import 'features/invoices/invoices_screen.dart';
 import 'features/profile/company_profile_screen.dart';
@@ -16,6 +17,7 @@ import 'services/app_lock_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  initDatabaseFactory();
   FlutterError.onError = (FlutterErrorDetails details) {
     developer.log(
       'FlutterError',

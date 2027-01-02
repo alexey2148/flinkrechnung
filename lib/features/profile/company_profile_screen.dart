@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -144,14 +145,25 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
     if (picked == null) return;
 
     final bytes = await picked.readAsBytes();
+    final ext = picked.extension != null && picked.extension!.isNotEmpty
+        ? '.${picked.extension}'
+        : '.png';
+    if (kIsWeb) {
+      final lower = ext.toLowerCase();
+      final mime = lower == '.jpg' || lower == '.jpeg'
+          ? 'image/jpeg'
+          : (lower == '.webp' ? 'image/webp' : 'image/png');
+      final dataUri = UriData.fromBytes(bytes, mimeType: mime).toString();
+      if (!mounted) return;
+      setState(() => _logoPath = dataUri);
+      return;
+    }
+
     final docs = await getApplicationDocumentsDirectory();
     final assetsDir = Directory(p.join(docs.path, 'company_assets'));
     if (!await assetsDir.exists()) {
       await assetsDir.create(recursive: true);
     }
-    final ext = picked.extension != null && picked.extension!.isNotEmpty
-        ? '.${picked.extension}'
-        : '.png';
     final targetFile = File(p.join(assetsDir.path, 'company_logo$ext'));
     await targetFile.writeAsBytes(bytes, flush: true);
 

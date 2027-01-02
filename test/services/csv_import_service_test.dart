@@ -81,9 +81,10 @@ Familie Weber;Bahnhofstr. 1;12345 Musterstadt;Sehr geehrte Frau Weber;4;140,00;0
         finalizeImmediately: true,
       );
 
+      final year = DateTime.now().year;
       expect(created, hasLength(2));
-      expect(created[0].invoiceNumber, 'RE-2026-0010');
-      expect(created[1].invoiceNumber, 'RE-2026-0011');
+      expect(created[0].invoiceNumber, 'RE-$year-0010');
+      expect(created[1].invoiceNumber, 'RE-$year-0011');
       expect(created[0].status, InvoiceStatus.finalized);
 
       final clients = await clientRepo.listClients();

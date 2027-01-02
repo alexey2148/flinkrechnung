@@ -1,6 +1,7 @@
 import 'dart:developer' as developer;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_email_sender/flutter_email_sender.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
@@ -98,14 +99,16 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
       final finalized = await widget.deps.invoiceRepository.finalizeInvoice(
         invoice.id!,
       );
-      final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
-        invoice: finalized,
-        profile: profile,
-      );
-      await widget.deps.invoiceRepository.setPdfPath(
-        finalized.id!,
-        pdfFile.path,
-      );
+      if (!kIsWeb) {
+        final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
+          invoice: finalized,
+          profile: profile,
+        );
+        await widget.deps.invoiceRepository.setPdfPath(
+          finalized.id!,
+          pdfFile.path,
+        );
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -181,14 +184,16 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
           await widget.deps.invoiceRepository.cancelInvoiceWithCreditNote(
         invoice.id!,
       );
-      final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
-        invoice: result.creditNote,
-        profile: profile,
-      );
-      await widget.deps.invoiceRepository.setPdfPath(
-        result.creditNote.id!,
-        pdfFile.path,
-      );
+      if (!kIsWeb) {
+        final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
+          invoice: result.creditNote,
+          profile: profile,
+        );
+        await widget.deps.invoiceRepository.setPdfPath(
+          result.creditNote.id!,
+          pdfFile.path,
+        );
+      }
       if (!mounted) return;
       await _loadData();
       if (!mounted) return;
@@ -229,6 +234,11 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
     final invoice = _invoice;
     final profile = _profile;
     if (invoice == null || profile == null) return;
+
+    if (kIsWeb) {
+      await _sharePdf();
+      return;
+    }
 
     final s = widget.deps.strings;
     setState(() => _busy = true);
@@ -327,6 +337,18 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
 
     setState(() => _busy = true);
     try {
+      if (kIsWeb) {
+        final bytes = await widget.deps.pdfInvoiceService.generateInvoicePdf(
+          invoice: invoice,
+          profile: profile,
+        );
+        await Printing.sharePdf(
+          bytes: bytes,
+          filename: widget.deps.pdfInvoiceService.buildPdfFileName(invoice),
+        );
+        return;
+      }
+
       final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
         invoice: invoice,
         profile: profile,

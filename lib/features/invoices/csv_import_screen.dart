@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
-import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../app/app_dependencies.dart';
@@ -32,7 +35,7 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
   bool _finalizeAndBuildPdfs = true;
   late AppLanguage _batchLanguage;
   bool _busy = false;
-  List<File> _generatedPdfs = [];
+  List<({String name, String? path, Uint8List bytes})> _generatedPdfs = [];
 
   static const String _sampleCsv = '''
 kd_name;kd_street;kd_plz_city;first_line;hours;invoice_amount;date_line_1;date_line_2;date;payment_date
@@ -98,15 +101,25 @@ Max Mustermann;Beispielweg 5;54321 Beispielort;Sehr geehrter Herr Mustermann;2;1
         language: _batchLanguage,
       );
 
-      final pdfFiles = <File>[];
+      final pdfFiles = <({String name, String? path, Uint8List bytes})>[];
       if (_finalizeAndBuildPdfs) {
         for (final inv in createdInvoices) {
-          final file = await widget.deps.pdfInvoiceService.saveInvoicePdf(
-            invoice: inv,
-            profile: profile,
-          );
-          await widget.deps.invoiceRepository.setPdfPath(inv.id!, file.path);
-          pdfFiles.add(file);
+          final fileName = widget.deps.pdfInvoiceService.buildPdfFileName(inv);
+          if (kIsWeb) {
+            final bytes = await widget.deps.pdfInvoiceService.generateInvoicePdf(
+              invoice: inv,
+              profile: profile,
+            );
+            pdfFiles.add((name: fileName, path: null, bytes: bytes));
+          } else {
+            final file = await widget.deps.pdfInvoiceService.saveInvoicePdf(
+              invoice: inv,
+              profile: profile,
+            );
+            await widget.deps.invoiceRepository.setPdfPath(inv.id!, file.path);
+            final bytes = await file.readAsBytes();
+            pdfFiles.add((name: fileName, path: file.path, bytes: bytes));
+          }
         }
       }
 
@@ -139,10 +152,31 @@ Max Mustermann;Beispielweg 5;54321 Beispielort;Sehr geehrter Herr Mustermann;2;1
   Future<void> _shareGeneratedPdfs() async {
     if (_generatedPdfs.isEmpty) return;
     final s = widget.deps.strings;
+    if (kIsWeb) {
+      if (_generatedPdfs.length == 1) {
+        final single = _generatedPdfs.first;
+        await Printing.sharePdf(bytes: single.bytes, filename: single.name);
+        return;
+      }
+      final archive = Archive();
+      for (final item in _generatedPdfs) {
+        archive.addFile(ArchiveFile(item.name, item.bytes.length, item.bytes));
+      }
+      final zipBytes = Uint8List.fromList(ZipEncoder().encode(archive));
+      await FilePicker.saveFile(
+        fileName: 'FlinkRechnung_CSV_PDFs.zip',
+        bytes: zipBytes,
+        mimeType: 'application/zip',
+        dialogTitle: s.shareAllPdfs,
+      );
+      return;
+    }
+
     await SharePlus.instance.share(
       ShareParams(
         files: _generatedPdfs
-            .map((f) => XFile(f.path, mimeType: 'application/pdf'))
+            .where((f) => f.path != null)
+            .map((f) => XFile(f.path!, mimeType: 'application/pdf'))
             .toList(),
         subject: s.csvShareSubject(_generatedPdfs.length),
       ),
