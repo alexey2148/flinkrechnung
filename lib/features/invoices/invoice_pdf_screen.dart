@@ -35,6 +35,7 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
   Invoice? _invoice;
   Invoice? _linkedCreditNote;
   CompanyProfile? _profile;
+  Uint8List? _cachedPdfBytes;
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -68,6 +69,7 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
         _invoice = invoice;
         _linkedCreditNote = linkedCreditNote;
         _profile = profile;
+        _cachedPdfBytes = null;
         _loading = false;
       });
     } on Exception catch (e, st) {
@@ -83,10 +85,26 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
   Future<Uint8List> _buildPdfBytes() async {
     final invoice = _invoice!;
     final profile = _profile!;
-    return widget.deps.pdfInvoiceService.generateInvoicePdf(
+    final bytes = await widget.deps.pdfInvoiceService.generateInvoicePdf(
       invoice: invoice,
       profile: profile,
     );
+    _cachedPdfBytes = bytes;
+    return bytes;
+  }
+
+  Future<Uint8List> _getOrBuildPdfBytes(
+    Invoice invoice,
+    CompanyProfile profile,
+  ) async {
+    final cached = _cachedPdfBytes;
+    if (cached != null) return cached;
+    final bytes = await widget.deps.pdfInvoiceService.generateInvoicePdf(
+      invoice: invoice,
+      profile: profile,
+    );
+    _cachedPdfBytes = bytes;
+    return bytes;
   }
 
   Future<void> _finalizeNow() async {
@@ -235,12 +253,58 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
     final profile = _profile;
     if (invoice == null || profile == null) return;
 
+    final s = widget.deps.strings;
     if (kIsWeb) {
-      await _sharePdf();
+      setState(() => _busy = true);
+      try {
+        final bytes = await _getOrBuildPdfBytes(invoice, profile);
+        final draft = const EmailComposerService().buildEmailDraft(
+          invoice: invoice,
+          profile: profile,
+        );
+        final filename = widget.deps.pdfInvoiceService.buildPdfFileName(invoice);
+        await Printing.sharePdf(bytes: bytes, filename: filename);
+        try {
+          await FlutterEmailSender.send(
+            Email(
+              recipients: draft.recipients,
+              subject: draft.subject,
+              body: draft.body,
+              isHTML: false,
+            ),
+          );
+        } on Exception catch (e, st) {
+          developer.log(
+            'Web mailto launch failed',
+            name: 'InvoicePdf',
+            error: e,
+            stackTrace: st,
+          );
+        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(s.emailWebDownloadAndMailHint),
+            action: (invoice.isLocked && invoice.status == InvoiceStatus.finalized)
+                ? SnackBarAction(
+                    label: s.markSentShort,
+                    onPressed: () => _changeStatus(InvoiceStatus.sent),
+                  )
+                : null,
+          ),
+        );
+      } on Exception catch (e, st) {
+        developer.log('Web email failed', name: 'InvoicePdf', error: e, stackTrace: st);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.emailFailed)),
+        );
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
       return;
     }
 
-    final s = widget.deps.strings;
     setState(() => _busy = true);
     try {
       final pdfFile = await widget.deps.pdfInvoiceService.saveInvoicePdf(
@@ -338,13 +402,24 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
     setState(() => _busy = true);
     try {
       if (kIsWeb) {
-        final bytes = await widget.deps.pdfInvoiceService.generateInvoicePdf(
+        final bytes = await _getOrBuildPdfBytes(invoice, profile);
+        final draft = const EmailComposerService().buildEmailDraft(
           invoice: invoice,
           profile: profile,
         );
-        await Printing.sharePdf(
-          bytes: bytes,
-          filename: widget.deps.pdfInvoiceService.buildPdfFileName(invoice),
+        final filename = widget.deps.pdfInvoiceService.buildPdfFileName(invoice);
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [
+              XFile.fromData(
+                bytes,
+                name: filename,
+                mimeType: 'application/pdf',
+              ),
+            ],
+            subject: draft.subject,
+            text: draft.body,
+          ),
         );
         return;
       }

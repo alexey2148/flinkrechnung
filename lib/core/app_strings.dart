@@ -242,6 +242,10 @@ class AppStrings {
         'E-Mail-App geöffnet. Nach dem Versand als versendet markieren?',
         'Email app opened. Mark as sent after sending?',
       );
+  String get emailWebDownloadAndMailHint => tr(
+        'PDF heruntergeladen & Mail geöffnet – bitte PDF als Anhang hinzufügen (oder über Teilen direkt an Mail senden).',
+        'PDF downloaded & Mail opened – please attach the downloaded PDF (or use Share to send directly to Mail).',
+      );
   String get markSentShort => tr('Als versendet', 'Mark sent');
   String get finalizeButton => tr('Finalisieren', 'Finalize');
   String finalizedNotice(String nr) => tr(
