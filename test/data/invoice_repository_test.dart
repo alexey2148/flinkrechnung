@@ -487,6 +487,100 @@ void main() {
         expect(profile.companyName, 'Bestandsfirma GmbH');
         expect(profile.iban, 'DE89370400440532013000');
         expect(profile.showGiroCode, isTrue);
+        expect(profile.showCompanyNameInHeader, isFalse);
+        expect(profile.pdfFooterPrimaryColorHex, '#646464');
+        expect(profile.pdfFooterSecondaryColorHex, '#646464');
+      } finally {
+        await migratedDb.close();
+      }
+    } finally {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  test('DB-Migration von v9 auf v10 setzt alte bunte Fußzeilen zurück und erhält individuelle Farben',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('flinkrechnung_v9_');
+    final dbPath = '${tempDir.path}/legacy_v9.db';
+    try {
+      final legacyDb = await databaseFactoryFfi.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(
+          version: 9,
+          onCreate: (db, _) async {
+            await db.execute('''
+              CREATE TABLE company_profile (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                company_name TEXT NOT NULL,
+                owner_name TEXT NOT NULL DEFAULT '',
+                street TEXT NOT NULL DEFAULT '',
+                postal_code TEXT NOT NULL DEFAULT '',
+                city TEXT NOT NULL DEFAULT '',
+                country TEXT NOT NULL DEFAULT 'Deutschland',
+                email TEXT NOT NULL DEFAULT '',
+                phone TEXT NOT NULL DEFAULT '',
+                website TEXT NOT NULL DEFAULT '',
+                tax_number TEXT NOT NULL DEFAULT '',
+                vat_id TEXT NOT NULL DEFAULT '',
+                iban TEXT NOT NULL DEFAULT '',
+                bic TEXT NOT NULL DEFAULT '',
+                bank_name TEXT NOT NULL DEFAULT '',
+                bank_account_holder TEXT NOT NULL DEFAULT '',
+                logo_path TEXT,
+                is_small_business INTEGER NOT NULL DEFAULT 0,
+                small_business_notice TEXT NOT NULL DEFAULT '',
+                default_vat_rate_percent INTEGER NOT NULL DEFAULT 19,
+                prices_include_vat INTEGER NOT NULL DEFAULT 1,
+                invoice_number_prefix TEXT NOT NULL DEFAULT 'RE-',
+                include_year_in_number INTEGER NOT NULL DEFAULT 1,
+                next_invoice_number INTEGER NOT NULL DEFAULT 1,
+                invoice_number_padding INTEGER NOT NULL DEFAULT 4,
+                default_payment_days INTEGER NOT NULL DEFAULT 14,
+                default_intro_text TEXT NOT NULL DEFAULT '',
+                footer_note TEXT NOT NULL DEFAULT '',
+                closing_greeting TEXT NOT NULL DEFAULT '',
+                signature_name TEXT NOT NULL DEFAULT '',
+                machine_generated_notice TEXT NOT NULL DEFAULT '',
+                pdf_design_enabled INTEGER NOT NULL DEFAULT 1,
+                pdf_font_family TEXT NOT NULL DEFAULT 'rubik',
+                pdf_text_color_hex TEXT NOT NULL DEFAULT '#1E3A5F',
+                pdf_footer_primary_color_hex TEXT NOT NULL DEFAULT '#FF7814',
+                pdf_footer_secondary_color_hex TEXT NOT NULL DEFAULT '#5E60FF',
+                show_giro_code INTEGER NOT NULL DEFAULT 1
+              )
+            ''');
+            await db.insert('company_profile', {
+              'id': 1,
+              'company_name': 'Farbtest GmbH',
+              'pdf_text_color_hex': '#1E3A5F',
+              'pdf_footer_primary_color_hex': '#FF7814',
+              'pdf_footer_secondary_color_hex': '#5E60FF',
+            });
+          },
+        ),
+      );
+      await legacyDb.close();
+
+      final migratedDb = AppDatabase(
+        factory: databaseFactoryFfi,
+        customPath: dbPath,
+      );
+      try {
+        final repo = CompanyRepository(migratedDb);
+        final profile = await repo.getProfile();
+        expect(profile.pdfFooterPrimaryColorHex, '#1E3A5F');
+        expect(profile.pdfFooterSecondaryColorHex, '#1E3A5F');
+        expect(profile.showCompanyNameInHeader, isFalse);
+
+        await repo.saveProfile(
+          profile.copyWith(
+            showCompanyNameInHeader: true,
+            pdfFooterPrimaryColorHex: '#0F766E',
+          ),
+        );
+        final updated = await repo.getProfile();
+        expect(updated.showCompanyNameInHeader, isTrue);
+        expect(updated.pdfFooterPrimaryColorHex, '#0F766E');
       } finally {
         await migratedDb.close();
       }

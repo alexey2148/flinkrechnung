@@ -74,8 +74,8 @@ class PdfStyleOptions {
   const PdfStyleOptions._();
 
   static const String defaultTextColorHex = '#646464';
-  static const String defaultFooterPrimaryHex = '#FF7814';
-  static const String defaultFooterSecondaryHex = '#5E60FF';
+  static const String defaultFooterPrimaryHex = defaultTextColorHex;
+  static const String defaultFooterSecondaryHex = defaultTextColorHex;
 
   static const List<PdfColorPreset> textColorPresets = [
     PdfColorPreset('Anthrazit (Muster)', '#646464'),
@@ -87,12 +87,13 @@ class PdfStyleOptions {
   ];
 
   static const List<PdfColorPreset> footerColorPresets = [
-    PdfColorPreset('Orange (Muster)', '#FF7814'),
-    PdfColorPreset('Indigo-Blau (Muster)', '#5E60FF'),
+    PdfColorPreset('Anthrazit (Standard)', '#646464'),
+    PdfColorPreset('Tiefschwarz', '#1A1A1A'),
+    PdfColorPreset('Marineblau', '#1E3A5F'),
     PdfColorPreset('Klassik-Blau', '#1E5AA8'),
     PdfColorPreset('Petrol', '#0F766E'),
-    PdfColorPreset('Anthrazit', '#646464'),
-    PdfColorPreset('Tiefschwarz', '#1A1A1A'),
+    PdfColorPreset('Orange', '#FF7814'),
+    PdfColorPreset('Indigo-Blau', '#5E60FF'),
   ];
 
   /// Converts a hex string like `#646464` into a 32-bit ARGB integer.

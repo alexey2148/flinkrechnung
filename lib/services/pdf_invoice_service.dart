@@ -114,7 +114,9 @@ class PdfInvoiceService {
 
     pw.MemoryImage? logoImage;
     final logoPath = profile.logoPath;
-    if (logoPath != null && logoPath.trim().isNotEmpty) {
+    if (!profile.showCompanyNameInHeader &&
+        logoPath != null &&
+        logoPath.trim().isNotEmpty) {
       if (logoPath.startsWith('data:')) {
         try {
           final uriData = UriData.parse(logoPath);
@@ -151,13 +153,13 @@ class PdfInvoiceService {
     final footerPrimaryColor = PdfColor.fromInt(
       PdfStyleOptions.parseHexArgb(
         footerPrimaryHex,
-        fallback: 0xFFFF7814,
+        fallback: 0xFF646464,
       ),
     );
     final footerSecondaryColor = PdfColor.fromInt(
       PdfStyleOptions.parseHexArgb(
         footerSecondaryHex,
-        fallback: 0xFF5E60FF,
+        fallback: 0xFF646464,
       ),
     );
 
@@ -288,20 +290,36 @@ class PdfInvoiceService {
       ),
     );
 
+    final headerCompanyName = profile.companyName.trim().isNotEmpty
+        ? profile.companyName.trim()
+        : profile.ownerName.trim();
     final headerZone = pw.SizedBox(
       height: Din5008FormBLayout.headerZoneHeightMm * mm,
       width: double.infinity,
-      child: logoImage != null
+      child: (profile.showCompanyNameInHeader && headerCompanyName.isNotEmpty)
           ? pw.Center(
-              child: pw.Container(
-                constraints: const pw.BoxConstraints(
-                  maxHeight: 27 * mm,
-                  maxWidth: 80 * mm,
+              child: pw.Text(
+                headerCompanyName,
+                textAlign: pw.TextAlign.center,
+                maxLines: 2,
+                style: pw.TextStyle(
+                  font: fontSet.bold,
+                  fontSize: 18,
+                  color: textColor,
                 ),
-                child: pw.Image(logoImage, fit: pw.BoxFit.contain),
               ),
             )
-          : null,
+          : (logoImage != null
+              ? pw.Center(
+                  child: pw.Container(
+                    constraints: const pw.BoxConstraints(
+                      maxHeight: 27 * mm,
+                      maxWidth: 80 * mm,
+                    ),
+                    child: pw.Image(logoImage, fit: pw.BoxFit.contain),
+                  ),
+                )
+              : null),
     );
 
     final addressRow = pw.Row(

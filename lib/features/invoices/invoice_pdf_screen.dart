@@ -611,7 +611,7 @@ class _InvoicePdfScreenState extends State<InvoicePdfScreen> {
         Expanded(
           child: PdfPreview.builder(
             key: ValueKey(
-              '${invoice.id}-${invoice.updatedAt.toIso8601String()}-${invoice.status.dbValue}-${invoice.language.code}-${_profile!.showGiroCode}-${_profile!.iban}-${_profile!.bic}-${_profile!.effectiveAccountHolder}',
+              '${invoice.id}-${invoice.updatedAt.toIso8601String()}-${invoice.status.dbValue}-${invoice.language.code}-${_profile!.showGiroCode}-${_profile!.iban}-${_profile!.bic}-${_profile!.effectiveAccountHolder}-${_profile!.showCompanyNameInHeader}-${_profile!.companyName}-${_profile!.pdfDesignEnabled}-${_profile!.pdfFontFamily}-${_profile!.pdfTextColorHex}-${_profile!.pdfFooterPrimaryColorHex}-${_profile!.pdfFooterSecondaryColorHex}',
             ),
             build: (_) => _buildPdfBytes(),
             dpi: 200,

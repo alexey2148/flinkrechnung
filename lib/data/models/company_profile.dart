@@ -20,6 +20,7 @@ class CompanyProfile {
     this.bankName = '',
     this.bankAccountHolder = '',
     this.logoPath,
+    this.showCompanyNameInHeader = false,
     this.isSmallBusiness = false,
     this.smallBusinessNotice =
         'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.',
@@ -67,6 +68,7 @@ class CompanyProfile {
   final String bankName;
   final String bankAccountHolder;
   final String? logoPath;
+  final bool showCompanyNameInHeader;
   final bool isSmallBusiness;
   final String smallBusinessNotice;
   final int defaultVatRatePercent;
@@ -177,6 +179,7 @@ class CompanyProfile {
     String? bankAccountHolder,
     String? logoPath,
     bool clearLogoPath = false,
+    bool? showCompanyNameInHeader,
     bool? isSmallBusiness,
     String? smallBusinessNotice,
     int? defaultVatRatePercent,
@@ -216,6 +219,8 @@ class CompanyProfile {
       bankName: bankName ?? this.bankName,
       bankAccountHolder: bankAccountHolder ?? this.bankAccountHolder,
       logoPath: clearLogoPath ? null : (logoPath ?? this.logoPath),
+      showCompanyNameInHeader:
+          showCompanyNameInHeader ?? this.showCompanyNameInHeader,
       isSmallBusiness: isSmallBusiness ?? this.isSmallBusiness,
       smallBusinessNotice: smallBusinessNotice ?? this.smallBusinessNotice,
       defaultVatRatePercent:
@@ -262,6 +267,7 @@ class CompanyProfile {
       'bank_name': bankName,
       'bank_account_holder': bankAccountHolder,
       'logo_path': logoPath,
+      'show_company_name_in_header': showCompanyNameInHeader ? 1 : 0,
       'is_small_business': isSmallBusiness ? 1 : 0,
       'small_business_notice': smallBusinessNotice,
       'default_vat_rate_percent': defaultVatRatePercent,
@@ -304,6 +310,8 @@ class CompanyProfile {
       bankName: (map['bank_name'] as String?) ?? '',
       bankAccountHolder: (map['bank_account_holder'] as String?) ?? '',
       logoPath: map['logo_path'] as String?,
+      showCompanyNameInHeader:
+          ((map['show_company_name_in_header'] as int?) ?? 0) == 1,
       isSmallBusiness: ((map['is_small_business'] as int?) ?? 0) == 1,
       smallBusinessNotice:
           (map['small_business_notice'] as String?) ?? defaultSmallBusinessNotice,

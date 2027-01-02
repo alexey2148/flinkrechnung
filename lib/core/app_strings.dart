@@ -388,6 +388,14 @@ class AppStrings {
   String get pickLogo => tr('Logo wählen (optional)', 'Choose logo (optional)');
   String get changeLogo => tr('Logo ändern', 'Change logo');
   String get removeLogo => tr('Logo entfernen', 'Remove logo');
+  String get showCompanyNameInHeaderSwitch => tr(
+        'Firmennamen statt Logo im Briefkopf',
+        'Show company name instead of logo',
+      );
+  String get showCompanyNameInHeaderSubtitle => tr(
+        'Zeigt deinen Firmennamen in derselben Schriftart und Farbe wie die Rechnung.',
+        'Displays your company name in the same font and color as the invoice.',
+      );
   String get footerContactSection =>
       tr('Kontaktdaten für PDF-Fußzeile', 'Contact Details for PDF Footer');
   String get websiteField => tr(

@@ -60,6 +60,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
   bool _showGiroCode = true;
   int _defaultVatRate = 19;
   String? _logoPath;
+  bool _showCompanyNameInHeader = false;
   bool _pdfDesignEnabled = true;
   String _pdfFontFamily = PdfFontChoice.rubik.id;
   String _pdfTextColorHex = PdfStyleOptions.defaultTextColorHex;
@@ -131,6 +132,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
       _showGiroCode = p.showGiroCode;
       _defaultVatRate = p.defaultVatRatePercent;
       _logoPath = p.logoPath;
+      _showCompanyNameInHeader = p.showCompanyNameInHeader;
       _pdfDesignEnabled = p.pdfDesignEnabled;
       _pdfFontFamily = PdfFontChoice.fromId(p.pdfFontFamily).id;
       _pdfTextColorHex = p.pdfTextColorHex;
@@ -193,6 +195,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
         iban: _ibanCtrl.text.trim(),
         bic: _bicCtrl.text.trim(),
         logoPath: _logoPath,
+        showCompanyNameInHeader: _showCompanyNameInHeader,
         isSmallBusiness: _isSmallBusiness,
         pricesIncludeVat: _pricesIncludeVat,
         defaultVatRatePercent: _defaultVatRate,
@@ -388,28 +391,38 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickLogo,
-                    icon: const Icon(Icons.image_outlined),
-                    label: Text(
-                      _logoPath == null ? s.pickLogo : s.changeLogo,
+            const SizedBox(height: 6),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _showCompanyNameInHeader,
+              onChanged: (v) => setState(() => _showCompanyNameInHeader = v),
+              title: Text(s.showCompanyNameInHeaderSwitch),
+              subtitle: Text(s.showCompanyNameInHeaderSubtitle),
+            ),
+            if (!_showCompanyNameInHeader) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _pickLogo,
+                      icon: const Icon(Icons.image_outlined),
+                      label: Text(
+                        _logoPath == null ? s.pickLogo : s.changeLogo,
+                      ),
                     ),
                   ),
-                ),
-                if (_logoPath != null) ...[
-                  const SizedBox(width: 8),
-                  IconButton(
-                    tooltip: s.removeLogo,
-                    onPressed: () => setState(() => _logoPath = null),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
+                  if (_logoPath != null) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: s.removeLogo,
+                      onPressed: () => setState(() => _logoPath = null),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
                 ],
-              ],
-            ),
+              ),
+            ],
             const SizedBox(height: 20),
             Text(s.footerContactSection,
                 style: Theme.of(context).textTheme.titleMedium),

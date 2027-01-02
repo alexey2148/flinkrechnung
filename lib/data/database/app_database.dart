@@ -11,7 +11,7 @@ class AppDatabase {
     this.customPath,
   }) : _factory = factory ?? databaseFactory;
 
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 10;
   static const String databaseFileName = 'flinkrechnung.db';
 
   final DatabaseFactory _factory;
@@ -70,6 +70,7 @@ class AppDatabase {
         bank_name TEXT NOT NULL DEFAULT '',
         bank_account_holder TEXT NOT NULL DEFAULT '',
         logo_path TEXT,
+        show_company_name_in_header INTEGER NOT NULL DEFAULT 0,
         is_small_business INTEGER NOT NULL DEFAULT 0,
         small_business_notice TEXT NOT NULL,
         default_vat_rate_percent INTEGER NOT NULL DEFAULT 19,
@@ -87,8 +88,8 @@ class AppDatabase {
         pdf_design_enabled INTEGER NOT NULL DEFAULT 1,
         pdf_font_family TEXT NOT NULL DEFAULT 'rubik',
         pdf_text_color_hex TEXT NOT NULL DEFAULT '#646464',
-        pdf_footer_primary_color_hex TEXT NOT NULL DEFAULT '#FF7814',
-        pdf_footer_secondary_color_hex TEXT NOT NULL DEFAULT '#5E60FF',
+        pdf_footer_primary_color_hex TEXT NOT NULL DEFAULT '#646464',
+        pdf_footer_secondary_color_hex TEXT NOT NULL DEFAULT '#646464',
         show_giro_code INTEGER NOT NULL DEFAULT 1
       )
     ''');
@@ -269,6 +270,14 @@ class AppDatabase {
     if (oldVersion < 9) {
       await db.execute(
         'ALTER TABLE company_profile ADD COLUMN show_giro_code INTEGER NOT NULL DEFAULT 1',
+      );
+    }
+    if (oldVersion < 10) {
+      await db.execute(
+        'ALTER TABLE company_profile ADD COLUMN show_company_name_in_header INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute(
+        "UPDATE company_profile SET pdf_footer_primary_color_hex = pdf_text_color_hex, pdf_footer_secondary_color_hex = pdf_text_color_hex WHERE pdf_footer_primary_color_hex = '#FF7814' AND pdf_footer_secondary_color_hex = '#5E60FF'",
       );
     }
   }

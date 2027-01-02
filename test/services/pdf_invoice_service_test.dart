@@ -602,6 +602,65 @@ void main() {
       greaterThan(250),
     );
   });
+
+  test('Standard-Fußzeile ist neutral in Rechnungstextfarbe und Firmenname ersetzt Logo im Briefkopf',
+      () async {
+    const defaultProfile = CompanyProfile(companyName: 'FlinkRechnung Studio');
+    expect(
+      defaultProfile.pdfFooterPrimaryColorHex,
+      PdfStyleOptions.defaultTextColorHex,
+    );
+    expect(
+      defaultProfile.pdfFooterSecondaryColorHex,
+      PdfStyleOptions.defaultTextColorHex,
+    );
+    expect(defaultProfile.showCompanyNameInHeader, isFalse);
+
+    final fontSet = await PdfFontSet.loadFromDirectory(
+      'assets/fonts',
+      family: PdfFontChoice.montserrat,
+    );
+    // Minimal 1x1 PNG als data-URI: darf bei showCompanyNameInHeader=true nicht das Text-Header-Layout blockieren.
+    final logoUri =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    final profile = CompanyProfile(
+      companyName: 'FlinkRechnung Musterstudio',
+      ownerName: 'Max Mustermann',
+      city: 'Berlin',
+      logoPath: logoUri,
+      showCompanyNameInHeader: true,
+      pdfFontFamily: PdfFontChoice.montserrat.id,
+      pdfTextColorHex: '#1E3A5F',
+      isSmallBusiness: true,
+    );
+    final invoice = Invoice(
+      id: 9,
+      invoiceNumber: 'RE-2027-0001',
+      clientNameSnapshot: 'Test GmbH',
+      issueDate: DateTime(2027, 1, 2),
+      dueDate: DateTime(2027, 1, 16),
+      status: InvoiceStatus.finalized,
+      items: const [
+        InvoiceItem(title: 'Leistung', quantity: 1, unitPriceCents: 10000),
+      ],
+      createdAt: DateTime(2027, 1, 2),
+      updatedAt: DateTime(2027, 1, 2),
+    );
+
+    final bytesWithName = await pdfService.generateInvoicePdf(
+      invoice: invoice,
+      profile: profile,
+      fonts: fontSet,
+    );
+    final bytesWithLogo = await pdfService.generateInvoicePdf(
+      invoice: invoice,
+      profile: profile.copyWith(showCompanyNameInHeader: false),
+      fonts: fontSet,
+    );
+
+    expect(String.fromCharCodes(bytesWithName.take(5)), '%PDF-');
+    expect(bytesWithName, isNot(equals(bytesWithLogo)));
+  });
 }
 
 int _findBytes(List<int> haystack, List<int> needle, int start) {
